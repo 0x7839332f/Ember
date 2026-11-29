@@ -10,8 +10,8 @@ for(const storage of ['disk','ram'])test(`native ${storage} replay decodes witho
   await obs.launch({resolution:'640x480',fps:'60',qualityMode:'quality',videoBitrate:60,storage,duration:2},folder);
   await obs.call('CreateScene',{sceneName:'Synthetic replay test'});await obs.call('SetCurrentProgramScene',{sceneName:'Synthetic replay test'});await obs.call('StartReplayBuffer');await wait(2400);
   const entries=await fs.readdir(folder),journals=entries.filter(name=>name.startsWith('.ember-ring-'));
-  assert.equal(journals.length,storage==='disk'?1:0);
-  if(storage==='disk'){const packets=await fs.readdir(path.join(folder,journals[0]));assert(packets.some(name=>name.endsWith('.packets')));}
+  assert.equal(journals.length,1); // RAM retains its memory ring and mirrors completed GOPs for recovery.
+  {const packets=await fs.readdir(path.join(folder,journals[0]));assert(packets.some(name=>name.endsWith('.packets')));}
   const encoding=await obs.call('GetReplayEncodingSettings');assert.equal(encoding.encoderSettings.rate_control,'CQP');assert.equal(encoding.encoderSettings.cqp,12);assert.equal(encoding.encoderSettings.preset,'p5');
   assert.equal(await fs.access(orphan).then(()=>true,()=>false),false);assert.equal(await fs.readFile(live,'utf8'),'owned by a live process');
   async function save(){const pending=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Replay save event timed out')),12000);obs.once('ReplayBufferSaved',event=>{clearTimeout(timer);resolve(event);});});const request=await obs.call('SaveReplayBuffer'),event=await pending;assert.equal(event.snapshotId,request.snapshotId);assert(BigInt(event.replayEndMonotonicNs)>BigInt(event.replayStartMonotonicNs));assert(BigInt(event.replayEndMonotonicNs)-BigInt(event.replayStartMonotonicNs)<=2000000000n);assert.equal(event.storage,storage);return event;}

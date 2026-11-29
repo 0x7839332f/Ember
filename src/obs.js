@@ -14,7 +14,7 @@ class OBS extends EventEmitter {
   if(this.closing)await this.closing;
   const bin=path.join(this.root,'bin','64bit');
   const child=this.spawn(path.join(bin,'Ember.Capture.exe'),[],{cwd:bin,windowsHide:true,env:{...process.env,PATH:bin+';'+(process.env.PATH||'')},stdio:['pipe','pipe','pipe']});
-  const session={child,intentional:false,notified:false,stderr:'',tail:''};this.session=session;this.process=child;
+  const session={child,startedAt:Date.now(),intentional:false,notified:false,stderr:'',tail:''};this.session=session;this.process=child;
   let bootResolve,bootReject;
   const boot=new Promise((resolve,reject)=>{bootResolve=resolve;bootReject=reject;});
   const bootTimer=setTimeout(()=>bootReject(new Error('Ember kayıt hizmeti başlatılamadı.')),15000);
@@ -32,7 +32,7 @@ class OBS extends EventEmitter {
     if(message.id){const request=this.pending.get(message.id);if(request){this.pending.delete(message.id);clearTimeout(request.timer);message.error?request.reject(new Error(message.error)):request.resolve(message.data||{});}continue;}
     if(message.event){
      this.emit(message.event,message.event==='engine-error'?(message.data?.message||'Kayıt hizmeti hatası'):message.data);
-     if(message.event==='ReplayBufferStateChanged'&&!message.data?.outputActive&&message.data?.outputCode&&!session.intentional&&!session.notified){session.notified=true;this.emit('engine-stopped');}
+     if(message.event==='ReplayBufferStateChanged'&&!message.data?.outputActive&&!message.data?.expected&&!session.stopRequested&&!session.intentional&&!session.outputFaultNotified){session.outputFaultNotified=true;this.emit('output-stopped',message.data||{});}
     }
    }
   });
@@ -50,18 +50,27 @@ class OBS extends EventEmitter {
  rejectPending(error){for(const request of this.pending.values()){clearTimeout(request.timer);request.reject(error);}this.pending.clear();}
  call(type,data={},timeoutMs=15000){return new Promise((resolve,reject)=>{
   const child=this.process;if(!this.ready||!child||child.stdin.destroyed)return reject(new Error('Ember kayıt hizmeti hazır değil'));
+  if(type==='StopReplayBuffer')this.session.stopRequested=true;
+  if(type==='StartReplayBuffer'){this.session.stopRequested=false;this.session.outputFaultNotified=false;}
   const id=crypto.randomUUID(),timer=setTimeout(()=>{this.pending.delete(id);reject(new Error('Kayıt hizmeti zaman aşımı: '+type));},timeoutMs);
   this.pending.set(id,{resolve,reject,timer});child.stdin.write(JSON.stringify({id,type,data})+'\n',error=>{if(error){const request=this.pending.get(id);if(request){clearTimeout(timer);this.pending.delete(id);reject(error);}}});
  });}
- async close(){
+ async terminate(){
+  const session=this.session;if(!session)return;session.intentional=true;
+  session.child.kill();let timer;
+  try{await Promise.race([session.exited,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Kayıt motoru kapatılamadı; kurtarma dosyaları korundu.')),3000);})]);}
+  finally{clearTimeout(timer);}
+  if(this.session===session){this.ready=false;this.socket.readyState=3;this.process=null;this.session=null;this.rejectPending(new Error('Kayıt motoru kurtarma için kapatıldı.'));}
+ }
+ async close({requestTimeoutMs=20000,killAfterMs=5000}={}){
   if(this.closing)return this.closing;
   const session=this.session;if(!session)return;
   session.intentional=true;
   this.closing=(async()=>{
    const child=session.child;
-   if(this.process===child&&this.ready){try{await this.call('Close',{},20000);}catch{} }
+   if(this.process===child&&this.ready){try{await this.call('Close',{},requestTimeoutMs);}catch{} }
    if(!child.stdin.destroyed)child.stdin.end();
-   let timer;await Promise.race([session.exited,new Promise(resolve=>{timer=setTimeout(()=>{child.kill();resolve();},5000);})]);clearTimeout(timer);
+   let timer;await Promise.race([session.exited,new Promise(resolve=>{timer=setTimeout(()=>{child.kill();resolve();},killAfterMs);})]);clearTimeout(timer);
    if(this.session===session){this.ready=false;this.socket.readyState=3;this.process=null;this.session=null;this.rejectPending(new Error('Ember kayıt hizmeti kapandı'));}
   })();
   try{await this.closing;}finally{this.closing=null;}

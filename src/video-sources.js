@@ -40,9 +40,15 @@ class VideoSources {
   await this.obs.call('SetSceneItemIndex',{sceneName:'Klip',sceneItemId:gameId,sceneItemIndex:windowId==null?1:2});
   this.failedSince=this.now();await this.visibility();
  });}
- setTarget(selector){return this.enqueue(()=>this.bindTarget(selector));}
- async bindTarget(selector){
-  if(!selector||selector===this.target)return;
+ setTarget(selector,{captureMethod='auto'}={}){return this.enqueue(()=>this.bindTarget(selector,captureMethod));}
+ topologyChanged(){return this.enqueue(async()=>{
+  if(!this.target||!this.wanted)return;
+  this.resumeFrameAfter=this.quake?this.now():null;this.failedSince=this.now();this.resumeUntil=this.now()+2500;this.gameResets=0;this.windowRetryAt=0;
+  await this.recreate(this.method);
+ });}
+ async bindTarget(selector,captureMethod=this.preference||'auto'){
+  if(!selector||selector===this.target&&captureMethod===this.preference)return;
+  this.preference=captureMethod;
   const previous=this.method;this.pendingTarget=selector;
   try{
    await this.setEnabled(this.gameId,false);await this.setEnabled(this.windowId,false);
@@ -54,10 +60,13 @@ class VideoSources {
    this.resumeFrameAfter=null;this.warnedUnavailable=false;
    // Keep Steam's overlay out of the game feed when the hook supports it.
    // WGC/display fallback cannot promise exclusion of already composited pixels.
-   await this.obs.call('SetInputSettings',{inputName:'Klip Oyun',inputSettings:{capture_mode:'window',window:selector,priority:2,sli_compatibility:this.quake,capture_overlays:false},overlay:true});
+   await this.obs.call('SetInputSettings',{inputName:'Klip Oyun',inputSettings:{capture_mode:'window',window:selector,priority:2,sli_compatibility:this.quake||captureMethod==='game',capture_overlays:false},overlay:true});
    if(this.windowId!=null)await this.obs.call('SetInputSettings',{inputName:'Klip Pencere',inputSettings:{window:selector,priority:2,method:2},overlay:true});
-   this.pendingTarget=null;await this.visibility();this.target=selector;
-   if(previous!=='game')this.onChange({method:'game',target:selector});
+   // Keep the requested identity separate from the last successfully bound one.
+   this.pendingTarget=null;this.target=selector;
+   if(captureMethod==='window'){await this.prepareWindow();this.method='window';this.probing=false;}
+   await this.visibility();
+   if(previous!==this.method)this.onChange({method:this.method,target:selector});
   }catch(error){this.target='';this.pendingTarget=selector;this.enabled.clear();await this.setEnabled(this.gameId,false).catch(()=>{});await this.setEnabled(this.windowId,false).catch(()=>{});throw error;}
  }
  setFocus(isGame){return this.enqueue(async()=>{

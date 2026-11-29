@@ -1,0 +1,22 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),path=require('node:path'),os=require('node:os');
+const {PerformanceJournal,performanceSample}=require('../src/performance-journal');
+async function fixture(t,options={}){const directory=await fs.mkdtemp(path.join(os.tmpdir(),'ember-performance-'));t.after(()=>fs.rm(directory,{recursive:true,force:true}));return{directory,journal:new PerformanceJournal({directory,version:'test',collect:()=>({visible:false}),...options})};}
+test('performance sampling keeps counters and capture settings while omitting media, messages, executable paths and user text',()=>{
+ const sample=performanceSample({now:1000,visible:false,state:{storage:'ram',duration:120,videoBitrate:100,fps:'60',resolution:'1920x1080',folder:'C:/private/clips',editorExecutable:'C:/private/editor.exe'},capture:{running:true,started:100,config:{},healthObservedAt:900,health:{retainedBytes:1500000000,liveBytes:1510000000,processResources:{pid:42,privateBytes:1600000000,cpuTime100ns:100000},checkpointError:'C:/private/recovery'},audioSources:new Map([[1,{}]]),audioFailures:new Map(),video:{wanted:true,method:'game'}},metrics:[{pid:8,type:'GPU',name:'Private content',cpu:{percentCPUUsage:1},memory:{workingSetSize:100,privateBytes:200}}]});
+ assert.equal(sample.capture.liveBytes,1510000000);assert.equal(sample.capture.audioSources,1);assert.equal(sample.native.privateBytes,1600000000);assert.equal(sample.visible,false);assert.equal(sample.capture.healthAgeMs,100);assert.equal(sample.electron[0].workingSetBytes,102400);assert(!JSON.stringify(sample).includes('C:/private'));assert(!JSON.stringify(sample).includes('Private content'));
+});
+test('journal samples remain readable after closure and include version and session identity',async t=>{
+ const {directory,journal}=await fixture(t);await journal.sample();await journal.close();const rows=(await fs.readFile(path.join(directory,'performance.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);assert.equal(rows.length,2);assert.equal(rows[0].version,'test');assert(rows[0].session);assert.equal(rows[0].visible,false);assert.equal(rows[1].event,'closed');assert.equal(rows[0].session,rows[1].session);
+});
+test('concurrent timer samples coalesce instead of building a background queue',async t=>{
+ let calls=0,release;const gate=new Promise(resolve=>release=resolve),{journal}=await fixture(t,{collect:async()=>{calls++;await gate;return{};}});const first=journal.sample(),second=journal.sample();release();await Promise.all([first,second]);assert.equal(calls,1);await journal.close();
+});
+test('rotation retains only its bounded log set and never touches other files',async t=>{
+ const {directory,journal}=await fixture(t,{maxBytes:500,collect:()=>({counter:'x'.repeat(140)})});await fs.writeFile(path.join(directory,'keep.json'),'keep');for(let n=0;n<25;n++)await journal.sample();await journal.close();const files=(await fs.readdir(directory)).filter(name=>name.startsWith('performance'));assert(files.length<=3);for(const name of files)assert((await fs.stat(path.join(directory,name))).size<=500);assert.equal(await fs.readFile(path.join(directory,'keep.json'),'utf8'),'keep');
+});
+test('an unwritable diagnostics directory cannot reject a capture or application operation',async t=>{
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ember-performance-blocked-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));const file=path.join(dir,'blocked');await fs.writeFile(file,'keep');let warned=0;const journal=new PerformanceJournal({directory:file,version:'test',collect:()=>({}),onError:()=>warned++});await journal.sample();await journal.sample();await journal.close();assert.equal(warned,1);assert.equal(await fs.readFile(file,'utf8'),'keep');
+});
+test('native CPU is calculated from fresh cumulative samples and resets on a changed capture process',async t=>{
+ let ns=1000000000,cpu=1000000,pid=42;const {directory,journal}=await fixture(t,{processors:2,collect:()=>({native:{pid,cpuTime100ns:cpu},nativeTimestampNs:String(ns)})});await journal.sample();ns+=1000000000;cpu+=10000000;await journal.sample();pid=43;ns+=1000000000;await journal.sample();await journal.close();const rows=(await fs.readFile(path.join(directory,'performance.jsonl'),'utf8')).trim().split('\n').map(JSON.parse);assert.equal(rows[0].native.cpuPercentMachine,null);assert.equal(rows[1].native.cpuPercentMachine,50);assert.equal(rows[2].native.cpuPercentMachine,null);
+});

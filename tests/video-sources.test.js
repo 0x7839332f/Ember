@@ -9,6 +9,17 @@ function fixture(mode='game'){
  return{state,video,initialize,fallback};
 }
 const quakeTarget='Quake Live:Quake Live:quakelive_steam.exe';
+test('a remembered window preference applies immediately and survives returning to the game',async()=>{
+ const {state,video,initialize}=fixture('auto');await initialize();await video.setFocus(true);
+ await video.setTarget('Game:Class:game.exe',{captureMethod:'window'});assert.equal(video.method,'window');assert.equal(video.enabled.get(1),false);assert.equal(video.enabled.get(2),false);assert.equal(video.enabled.get(3),true);
+ await video.setFocus(false);assert.equal(video.enabled.get(1),true);await video.setFocus(true);assert.equal(video.method,'window');assert.equal(video.enabled.get(1),false);
+ await video.setTarget('Game:Class:game.exe',{captureMethod:'auto'});assert.equal(video.method,'game');assert.equal(video.enabled.get(2),true);
+ assert(!state.calls.some(c=>/VideoSettings|Encoder|ReplayBuffer/.test(c.type)));
+});
+test('a changed display topology recreates only the active capture source without touching output settings',async()=>{
+ const {state,video,initialize}=fixture('auto');await initialize(quakeTarget);await video.setFocus(true);state.calls=[];
+ await video.topologyChanged();assert.equal(state.calls.filter(c=>c.type==='RecreateInput'&&c.inputName==='Klip Oyun').length,1);assert.equal(video.enabled.get(1),false);assert(!state.calls.some(c=>/ReplayBuffer|Encoder|VideoSettings/.test(c.type)));
+});
 test('selecting or switching a Steam game explicitly keeps overlay capture disabled without changing window fallback',async()=>{
  const {state,video,initialize,fallback}=fixture('auto');await initialize('Team Fortress 2:Valve001:tf_win64.exe');await video.setFocus(true);await fallback();await video.setTarget(quakeTarget);await video.setTarget('Team Fortress 2:Valve001:tf.exe');
  const bindings=state.calls.filter(call=>call.type==='SetInputSettings'&&call.inputName==='Klip Oyun');assert.equal(bindings.length,3);for(const call of bindings)assert.equal(call.inputSettings.capture_overlays,false);

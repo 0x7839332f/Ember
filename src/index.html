@@ -1,4 +1,66 @@
-<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: klipmedia:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none';"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ember</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#19171d}#sunset-klip-organized{max-width:none!important;height:100vh!important;border:0!important;border-radius:0!important}.sk-export-audio{max-height:180px;overflow:auto}.sk-topbar{-webkit-app-region:drag}.sk-chrome{-webkit-app-region:no-drag;gap:0!important;display:flex!important}.sk-chrome button{width:44px;height:40px}</style><script src="i18n.js"></script><script src="lucide.js"></script></head><body><script>(function (global) {
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: klipmedia:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none';"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ember</title><style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#19171d}#sunset-klip-organized{max-width:none!important;height:100vh!important;border:0!important;border-radius:0!important}.sk-export-audio{max-height:180px;overflow:auto}.sk-topbar{-webkit-app-region:drag}.sk-chrome{-webkit-app-region:no-drag;gap:0!important;display:flex!important}.sk-chrome button{width:44px;height:40px}</style><script src="i18n.js"></script><script src="lucide.js"></script></head><body><script>(function(global){
+ 'use strict';
+ function attach({root,getLanguage,call,restore=()=>{},notify=()=>{}}){
+  const doc=root.ownerDocument,find=id=>root.querySelector('#'+id),text=(tr,en)=>getLanguage()==='en'?en:tr;
+  let state={phase:'idle',pending:false},busy=false,wasPending=false;
+  const note=doc.createElement('p');note.className='sk-setting-note';note.id='sk-engine-recovery-note';note.dataset.i18n='off';note.setAttribute('role','status');note.setAttribute('aria-live','polite');note.hidden=true;find('sk-recovery-panel')?.parentElement.append(note);
+  function label(){return{waiting:text('Kurtarma Bekleniyor','Recovery Pending'),preserving:text('Tampon Korunuyor','Preserving Replay'),closing:text('Motor Yenileniyor','Refreshing Engine'),recovering:text('Tampon Kurtarılıyor','Recovering Replay'),restarting:text('Tampon Başlatılıyor','Starting Replay'),failed:text('Kurtarma Bekleniyor','Recovery Pending'),paused:text('Kayıt Duraklatıldı','Recording Paused')}[state.phase]||'';}
+  function render(){
+   if(!state.pending){note.hidden=true;if(wasPending){wasPending=false;find('sk-buffer-toggle').removeAttribute('aria-busy');delete find('sk-buffer-toggle').dataset.running;restore();}return;}
+   wasPending=true;const caption=label(),description=state.phase==='paused'?text('Tampon Klip Olarak Korundu. Tekrarlanan Hatalar Nedeniyle Kayıt Duraklatıldı.','Replay Saved As A Clip. Recording Paused After Repeated Errors.'):state.phase==='failed'?text('Otomatik Kurtarma Tamamlanamadı. Mevcut Veriler Silinmedi. Yeniden Deneyebilirsin.','Automatic Recovery Could Not Finish. Existing Data Was Retained. You Can Retry.'):text('Önceki Tampon Korunup Kayıt Motoru Yenileniyor.','Preserving The Previous Replay And Refreshing The Capture Engine.');
+   note.hidden=false;note.textContent=caption+' · '+description;
+   find('sk-buffer-status').textContent=caption;find('sk-buffer-dot').dataset.on='false';const holder=root.querySelector('.sk-buffer');holder.setAttribute('aria-label',caption);holder.dataset.tooltip=description;
+   const button=find('sk-buffer-toggle');button.disabled=busy||!state.canRetry;button.setAttribute('aria-busy',String(busy||state.active));button.setAttribute('aria-label',state.canRetry?text('Kurtarmayı Yeniden Dene','Retry Recovery'):caption);button.dataset.tooltip=button.getAttribute('aria-label');
+   const span=button.querySelector('.sk-toggle-text');if(span)span.textContent=state.canRetry?text('Yeniden Dene','Retry'):text('Bekle','Wait');
+   find('sk-save').disabled=true;
+  }
+  function receive(incoming){if(incoming?.engineRecovery)state={...incoming.engineRecovery};else if(incoming?.phase)state={...incoming};render();}
+  function handleToggle(){if(!state.pending)return false;if(state.canRetry&&!busy){busy=true;render();call('engine-recovery-retry').then(receive).catch(()=>notify(text('Kurtarma Tamamlanamadı; Mevcut Veriler Korunuyor.','Recovery Could Not Finish; Existing Data Is Retained.'))).finally(()=>{busy=false;render();});}return true;}
+  return{render,receive,handleToggle};
+ }
+ global.EmberEngineRecoveryUI={attach};
+})(typeof window==='undefined'?globalThis:window);
+</script><script>(function(global){
+ 'use strict';
+ function attach({root,getConfig,call,notify}){
+  const grid=root.querySelector('#sk-settings-capture .sk-settings-grid');
+  if(!grid)return{render(){},receive(){}};
+  const doc=root.ownerDocument,text=(tr,en)=>getConfig().language==='en'?en:tr;
+  let data={profiles:[],windows:[],steamCount:0},loaded=false,busy=false,activeGame='',active=false,method='game',resultCode='';
+  const make=(tag,cls)=>{const el=doc.createElement(tag);if(cls)el.className=cls;return el;};
+  const section=make('section','sk-setting-section');section.dataset.i18n='off';section.id='sk-game-profiles';
+  section.innerHTML='<h2></h2><p class="sk-setting-note" id="sk-game-current" role="status"></p><label class="sk-field"><span id="sk-game-choice-label"></span><select id="sk-game-choice"></select></label><label class="sk-field"><span id="sk-game-name-label"></span><input id="sk-game-name" type="text" maxlength="100"></label><label class="sk-field"><span id="sk-game-method-label"></span><select id="sk-game-method"></select></label><p class="sk-setting-note" id="sk-game-help"></p><div class="sk-game-actions"><button type="button" class="sk-button" id="sk-game-save"></button><button type="button" class="sk-button sk-ghost" id="sk-game-remove"></button><button type="button" class="sk-button sk-ghost" id="sk-game-refresh"></button></div><p class="sk-setting-note" id="sk-game-result" role="status" aria-live="polite"></p>';
+  const style=make('style');style.textContent='#sunset-klip-organized .sk-game-actions{display:flex;gap:8px;flex-wrap:wrap}#sunset-klip-organized #sk-game-profiles{min-width:0}#sunset-klip-organized #sk-game-profiles select,#sunset-klip-organized #sk-game-profiles input{min-width:0;width:100%;box-sizing:border-box}';section.append(style);grid.append(section);
+  const $=id=>section.querySelector('#'+id),choice=$('sk-game-choice'),name=$('sk-game-name'),capture=$('sk-game-method'),result=$('sk-game-result');
+  function selected(){const value=choice.value;if(value.startsWith('profile:'))return data.profiles.find(p=>p.id===value.slice(8));if(value.startsWith('window:'))return data.windows.find(w=>String(w.hwnd)===value.slice(7));return null;}
+  function populate(){const previous=choice.value;choice.replaceChildren();const option=(value,label)=>{const el=make('option');el.value=value;el.textContent=label;choice.append(el);};option('',text('Bir Oyun Penceresi Seç','Choose A Game Window'));for(const p of data.profiles)option('profile:'+p.id,text('Kayıtlı: ','Saved: ')+p.name);for(const w of data.windows)option('window:'+w.hwnd,(w.detectedName||w.title)+' · '+w.exe);if([...choice.options].some(o=>o.value===previous))choice.value=previous;setFields();}
+  function setFields(){const value=selected();name.value=value?.name||value?.detectedName||value?.title||'';capture.value=value?.captureMethod||'auto';render();}
+  function render(){
+   section.querySelector('h2').textContent=text('Oyun Profilleri','Game Profiles');
+   $('sk-game-choice-label').textContent=text('Oyun Penceresi','Game Window');choice.setAttribute('aria-label',$('sk-game-choice-label').textContent);
+   $('sk-game-name-label').textContent=text('Görünen Ad','Display Name');name.setAttribute('aria-label',$('sk-game-name-label').textContent);
+   $('sk-game-method-label').textContent=text('Yakalama Tercihi','Capture Preference');capture.setAttribute('aria-label',$('sk-game-method-label').textContent);
+   const current=capture.value||'auto';capture.replaceChildren();for(const [value,label]of [['auto',text('Otomatik · Önerilen','Automatic · Recommended')],['game',text('Oyun Yakalama · Uyumluluk','Game Capture · Compatibility')],['window',text('Windows Pencere Yakalama','Windows Window Capture')]]){const option=make('option');option.value=value;option.textContent=label;capture.append(option);}capture.value=current;
+   $('sk-game-help').textContent=text('Steam Oyunları ve Minecraft Otomatik Tanınır. Tercih Bu Oyuna Özel Kaydedilir. Uyumluluk Seçeneği Paylaşımlı Bellek Kullanır; Gerekirse Pencere Yakalamaya Geçilir. Pencere Yakalamada Steam Bildirimleri Görünebilir.','Steam Games And Minecraft Are Detected Automatically. Preferences Are Saved Per Game. Compatibility Uses Shared Memory And Retains Window Fallback. Window Capture May Include Steam Notifications.');
+   const capturingGame=getConfig().mode==='game'?!!activeGame:getConfig().mode!=='screen'&&active;
+   $('sk-game-current').textContent=(capturingGame?text('Oyun: ','Game: ')+activeGame+' · '+(method==='window'?text('Pencere Yakalama','Window Capture'):text('Oyun Yakalama','Game Capture')):text('Masaüstü İzleniyor','Following Desktop'))+' · '+data.steamCount+text(' Steam Oyunu Tanındı',' Steam Games Found');
+   result.textContent=resultCode==='loaded'?text('Oyun Listesi Güncellendi.','Game List Updated.'):resultCode==='saved'?text('Oyun Profili Kaydedildi.','Game Profile Saved.'):resultCode==='removed'?text('Oyun Profili Kaldırıldı.','Game Profile Removed.'):resultCode==='error'?text('Oyun Listesi veya Profil Güncellenemedi. Listeyi Yenileyip Tekrar Dene.','Could Not Update The Game List Or Profile. Refresh The List And Retry.'):'';
+   $('sk-game-save').textContent=text('Profili Kaydet','Save Profile');$('sk-game-remove').textContent=text('Profili Kaldır','Remove Profile');$('sk-game-refresh').textContent=busy?text('Yükleniyor…','Loading…'):text('Oyunları Yenile','Refresh Games');
+   choice.disabled=busy;name.disabled=capture.disabled=busy||!selected();$('sk-game-save').disabled=busy||!selected()||!name.value.trim();$('sk-game-remove').hidden=!choice.value.startsWith('profile:');$('sk-game-remove').disabled=busy;$('sk-game-refresh').disabled=busy;
+  }
+  async function perform(command,payload){if(busy)return;busy=true;render();try{data=await call(command,payload);loaded=true;populate();resultCode=command==='game-profiles'||command==='game-catalog-refresh'?'loaded':command==='game-profile-remove'?'removed':'saved';}catch(error){resultCode='error';render();notify(result.textContent);}finally{busy=false;render();}}
+  choice.addEventListener('change',setFields);name.addEventListener('input',render);
+  $('sk-game-save').addEventListener('click',()=>{const value=selected();if(value)perform('game-profile-save',{...choice.value.startsWith('profile:')?{id:value.id}:{hwnd:value.hwnd},name:name.value.trim(),captureMethod:capture.value});});
+  $('sk-game-remove').addEventListener('click',()=>perform('game-profile-remove',{id:selected()?.id}));
+  $('sk-game-refresh').addEventListener('click',()=>perform('game-catalog-refresh'));
+  // Enumeration is user-driven; hidden tray operation never polls process windows.
+  const observer=new MutationObserver(()=>{if(!loaded&&!root.querySelector('#sk-page-settings')?.hidden&&!root.querySelector('#sk-settings-capture')?.hidden)perform('game-profiles');});observer.observe(root.querySelector('#sk-page-settings'),{attributes:true,attributeFilter:['hidden']});observer.observe(root.querySelector('#sk-settings-capture'),{attributes:true,attributeFilter:['hidden']});
+  function receive(state){if(!state.focus&&!state.captureSource)return;if(state.focus){active=state.focus.isGame;activeGame=state.focus.game||'';}if(state.captureSource)method=state.captureSource;render();}
+  render();return{render,receive};
+ }
+ global.EmberGameProfiles={attach};
+})(typeof window==='undefined'?globalThis:window);
+</script><script>(function (global) {
   'use strict';
 
   function attach({ root, getConfig, setPreference, call, notify = () => {} }) {
@@ -1012,7 +1074,7 @@
   const assets=JSON.parse($('sk-assets').textContent);
   const video=$('sk-video'), player=$('sk-player');
   const defaults={mode:'auto',duration:120,resolution:'1920x1080',fps:'60',customFps:90,qualityMode:'quality',videoBitrate:60,codec:'h264',storage:'disk',stretch:true,holdFrame:true,cursor:true,hotkey:'F8',sound:true,notificationVolume:75,notificationSound:'ember',launch:true,launchMinimized:false,language:'tr',autoBuffer:true,autoAudio:true,folder:'Videolar\\Ember'};
-  let config={...defaults,...initial.settings};let nativeAudio=[],nativeCaptureHealth=null,nativeSaveWarnings=[],playbackFeatures,exportUI,openedClip,displaySettings;
+  let config={...defaults,...initial.settings};let nativeAudio=[],nativeCaptureHealth=null,nativeSaveWarnings=[],playbackFeatures,exportUI,openedClip,displaySettings,gameProfilesUI,engineRecoveryUI;
   const i18n=window.KlipI18n?.install(root,config.language||'tr');
   const audioSources=[['mix','Birleşik ses','audio-lines'],['game','Oyun','gamepad-2'],['discord','Discord','headphones'],['browser','Tarayıcı','globe'],['music','Müzik','music-2'],['mic','Mikrofon','mic'],['other','Yeni uygulamaları otomatik ekle','plus']];
   let audio=Object.fromEntries(audioSources.map(s=>[s[0],true]));
@@ -1099,7 +1161,7 @@
     i18n?.setLanguage(config.language||'tr');
     if(libraryLanguage!==config.language){libraryLanguage=config.language;renderClips();renderUpdateUI();}
     root.querySelectorAll('[data-setting]').forEach(el=>{const value=config[el.dataset.setting];if(el.type==='checkbox')el.checked=value;else el.value=String(value);});
-    renderStartupOption();renderQualityControls();renderStorageHealth();playbackFeatures?.render();exportUI?.render();editorAudio.enhancements?.render();libraryBrowser?.render();displaySettings?.render();renderNotificationSound();renderReplayRecovery();$('sk-notification-volume-value').textContent=config.notificationVolume+'%';
+    renderStartupOption();renderQualityControls();renderStorageHealth();playbackFeatures?.render();exportUI?.render();editorAudio.enhancements?.render();libraryBrowser?.render();displaySettings?.render();gameProfilesUI?.render();renderNotificationSound();renderReplayRecovery();$('sk-notification-volume-value').textContent=config.notificationVolume+'%';
     root.querySelectorAll('[data-custom-fps]').forEach(el=>el.hidden=config.fps!=='custom');
     const descriptions={screen:'Seçili ekranı kaydeder.',game:'Oyun penceresini izler. Alt+Tab yaptığında masaüstü kayda girmez.',auto:'Oyundayken oyun, masaüstüne geçtiğinde ekran. Her iki kaynak tek klipte birleşir.'};
     $('sk-mode-note').textContent=descriptions[config.mode];
@@ -1629,7 +1691,7 @@
   $('sk-library-body').addEventListener('scroll',()=>$('sk-clip-menu').hidePopover());
   document.addEventListener('keydown',event=>{if(root.isConnected)handleLibraryKey(event);});
   $('sk-clip-menu').addEventListener('keydown',event=>{if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;event.preventDefault();const buttons=[...$('sk-clip-menu').querySelectorAll('button:not(:disabled)')],current=buttons.indexOf(document.activeElement);const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:(current+(event.key==='ArrowUp'?-1:1)+buttons.length)%buttons.length;buttons[next]?.focus();});
-  $('sk-buffer-toggle').addEventListener('click',async()=>{const button=$('sk-buffer-toggle');button.disabled=true;try{const result=await window.klip.call('toggle');running=result.running;if(!running)buffered=0;renderBuffer();}catch(e){notify(e.message);}finally{renderBuffer();}});
+  $('sk-buffer-toggle').addEventListener('click',async()=>{if(engineRecoveryUI?.handleToggle())return;const button=$('sk-buffer-toggle');button.disabled=true;try{const result=await window.klip.call('toggle');running=result.running;if(!running)buffered=0;renderBuffer();}catch(e){notify(e.message);}finally{renderBuffer();}});
   $('sk-save').addEventListener('click',saveClip);
   $('sk-hotkey').addEventListener('click',()=>{waitingKey=!waitingKey;renderConfig();});$('sk-test-sound').addEventListener('click',chime);$('sk-import-sound').addEventListener('click',importNotificationSound);$('sk-recovery-retry').addEventListener('click',recoverPendingReplays);$('sk-recovery-archive').addEventListener('click',archivePendingReplays);
   $('sk-viewer-back').addEventListener('click',()=>showPage('clips'));$('sk-edit-clip').addEventListener('click',()=>showPage('editor'));
@@ -1661,6 +1723,10 @@
   video.volume=.7;video.removeAttribute('poster');video.src=assets.video;$('sk-viewer-title').textContent=selected()?.name||'Klip izleme';$('sk-editor-name').textContent=selected()?.name||'Klip izleme';
   setSettingsTab('capture',false);renderConfig();renderClips();renderAudio();renderPlayer();renderUpdateUI();showPage('clips',false);
   
+  const baseRenderBuffer=renderBuffer;
+  engineRecoveryUI=window.EmberEngineRecoveryUI.attach({root,getLanguage:()=>config.language,call:(...args)=>window.klip.call(...args),restore:()=>baseRenderBuffer(),notify});
+  renderBuffer=()=>{baseRenderBuffer();engineRecoveryUI.render();};engineRecoveryUI.receive(initial);
+  gameProfilesUI=window.EmberGameProfiles.attach({root,getConfig:()=>config,call:(...args)=>window.klip.call(...args),notify});gameProfilesUI.receive(initial);
   displaySettings=window.EmberDisplaySettings.attach({root,getConfig:()=>config,call:(...args)=>window.klip.call(...args),setPreference:async(key,value)=>{const accepted=await window.klip.call('settings',{...config,[key]:value});config=accepted;lastGood={...config};lastNativeSettings=JSON.stringify(config);renderConfig();},notify});
   libraryBrowser=window.EmberLibraryBrowser.attach({root,call:(...args)=>window.klip.call(...args),getClips:()=>clips,getSelection:()=>clips.filter(clip=>selectedIds.has(clip.id)),getLanguage:()=>config.language,onClips:list=>{clips=list;const current=clips.find(c=>c.id===selectedId);if(current){$('sk-viewer-title').textContent=current.name;$('sk-editor-name').textContent=current.name;if(openedClip?.id===current.id)Object.assign(openedClip,{name:current.name,displayName:current.displayName,tags:current.tags,favorite:current.favorite});}},refresh:()=>renderClips(),notify,decorate});
   playbackFeatures=window.EmberPlaybackFeatures.attach({root,getConfig:()=>config,setPreference:async(key,value)=>{config[key]=value;await persist();renderConfig();},openSettings:()=>{setSettingsTab('capture',false);showPage('settings');},notify});playbackFeatures.receive(initial.recordingHealth);
@@ -1676,7 +1742,7 @@
     const recovering=recoveringReplays||replayRecovery.recovering===true;$('sk-save').disabled=saving||recovering;$('sk-save').setAttribute('aria-busy',String(saving||recovering));$('sk-save-label').textContent=saving?'Kaydediliyor…':recovering?'Kurtarılıyor…':'Tamponu kurtar';
   }
   const chrome=root.querySelector('.sk-chrome');chrome.removeAttribute('aria-hidden');chrome.replaceChildren();for(const [action,glyph,label]of [['minimize','minus','Küçült'],['maximize','square','Büyüt'],['close','x','Pencereyi kapat']]){const b=make('button','sk-icon-button');b.setAttribute('aria-label',label);b.append(icon(glyph));b.addEventListener('click',()=>window.klip.call('window',action));chrome.append(b);}decorate();
-  window.klip.onState(s=>{displaySettings.receive(s);if(s.recordingHealth)playbackFeatures.receive(s.recordingHealth);if(s.projectTransfers)projectTransferUI.receive(s.projectTransfers);if(Array.isArray(s.warnings))nativeSaveWarnings=s.warnings;if(s.captureHealth){nativeCaptureHealth=s.captureHealth;renderStorageHealth();}if(typeof s.saving==='boolean')saving=s.saving;if(typeof s.running==='boolean')running=s.running;if(typeof s.buffered==='number')buffered=s.buffered;if(s.clips){clips=s.clips;for(const c of clips)if(!games.includes(c.game))games.push(c.game);renderClips();}if(s.audio){nativeAudio=s.audio;renderAudio();}if(s.recovery)receiveRecoveryState(s.recovery);if(s.update)receiveUpdateState(s.update);if(s.message)notify(s.message);if(s.clipRequestCue===true&&config.sound)chime();renderBuffer();});
+  window.klip.onState(s=>{displaySettings.receive(s);gameProfilesUI.receive(s);if(s.recordingHealth)playbackFeatures.receive(s.recordingHealth);if(s.projectTransfers)projectTransferUI.receive(s.projectTransfers);if(Array.isArray(s.warnings))nativeSaveWarnings=s.warnings;if('captureHealth' in s){nativeCaptureHealth=s.captureHealth||null;renderStorageHealth();}if(typeof s.saving==='boolean')saving=s.saving;if(typeof s.running==='boolean')running=s.running;if(typeof s.buffered==='number')buffered=s.buffered;if(s.clips){clips=s.clips;for(const c of clips)if(!games.includes(c.game))games.push(c.game);renderClips();}if(s.audio){nativeAudio=s.audio;renderAudio();}if(s.recovery)receiveRecoveryState(s.recovery);if(s.update)receiveUpdateState(s.update);if(s.message)notify(s.message);if(s.clipRequestCue===true&&config.sound)chime();renderBuffer();engineRecoveryUI.receive(s);});
   window.klip.call('update-state').then(state=>receiveUpdateState(state)).catch(()=>{});
   if(initial.recovery)receiveRecoveryState(initial.recovery);window.klip.call('recovery-state').then(receiveRecoveryState).catch(()=>{});
   document.documentElement.dataset.nativeReady='true';

@@ -2,6 +2,9 @@ const {OBS}=require('./obs');
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto'),{spawn}=require('node:child_process');
 const {EventEmitter}=require('node:events');
 const {VideoSources}=require('./video-sources');
+const {CaptureLiveness}=require('./engine-recovery');
+const {readEngineCheckpoint,findEngineCheckpoint,requestCheckpointSeal}=require('./engine-checkpoint');
+const {resolveGame,listGameWindows}=require('./game-catalog');
 const {normalizeDisplays,reconcileDisplays,selectDisplay,enumerateDisplays}=require('./display-selection');
 const {resolveAudioSync,inputSyncOffset}=require('./audio-sync');
 const {translate}=require('./i18n');
@@ -9,7 +12,8 @@ const recoveryManifestName=name=>/^Ember-Recovery-.*\.json$/.test(name);
 const gameProcess=(exe,target)=>target?exe.toLowerCase()===target.toLowerCase():/^(VALORANT.*|cs2|tf_win64|tf|quakelive.*|ddnet.*|r5apex|FortniteClient.*|Overwatch|dota2|RocketLeague|RainbowSix.*)\.exe$/i.test(exe);
 const gameName=exe=>/VALORANT/i.test(exe)?'Valorant':/^cs2/i.test(exe)?'Counter-Strike 2':/^(tf_win64|tf)\.exe$/i.test(exe)?'Team Fortress 2':/quakelive/i.test(exe)?'Quake Live':exe.replace(/\.exe$/i,'');
 class Capture extends EventEmitter{
- constructor(root,options={}){super();this.enumerateDisplays=options.enumerateDisplays||enumerateDisplays;this.audioSyncProfile=options.audioSyncProfile||null;this.syncOffsets=resolveAudioSync(null,null);this.obs=new OBS(root);this.root=root;this.inputs=new Set();this.inputSettings=new Map();this.audio=[];this.audioSources=new Map();this.audioApps=new Map();this.audioFailures=new Map();this.audioWarningKeys=new Set();this.replaySnapshots=new Map();this.pendingAudioClaims=new Map();this.recoveryConfirmations=new Map();this.recoveryManifests=[];this.recoveryRequired=null;this.owner=this;this.dynamicAudio=false;this.audioEpoch=0;this.lastGame='Masaüstü';this.focus=null;this.running=false;this.obs.on('ReplayBufferRecoveryRequired',d=>{this.recoveryRequired=d.keepAlive?d:null;this.emit('recovery-required',d);this.emit('save-failed',new Error(d.message||'Tampon kurtarma bekliyor.'));this.refreshRecoveries().catch(()=>{});});this.obs.on('AudioSessionsChanged',()=>{if(this.running)this.refreshAudio().catch(e=>this.emit('warning',e.message));});this.obs.on('ReplayBufferSaved',d=>{this.lastSnapshot=d;this.replaySnapshots.set(d.savedReplayPath,d);while(this.replaySnapshots.size>16)this.replaySnapshots.delete(this.replaySnapshots.keys().next().value);if(d.automatic){this.automaticPreservation=this.listenerCount('automatic-replay')?new Promise((complete,fail)=>this.emit('automatic-replay',{detail:d,complete,fail})):Promise.resolve();this.automaticPreservation.catch(error=>this.emit('warning','Tampon geçmişi ham dosyada korundu: '+error.message));}else{if(this.dynamicAudio&&this.listenerCount('saved')){let resolve;const promise=new Promise(done=>resolve=done);this.pendingAudioClaims.set(d.savedReplayPath,{promise,resolve});}this.emit('saved',d.savedReplayPath);}});this.obs.on('AudioReplayWarning',d=>this.emit('warning',d.message||String(d)));this.obs.on('ReplayBufferSaveFailed',d=>this.emit('save-failed',new Error(d.message||'Klip kaydedilemedi.')));this.obs.on('engine-error',e=>this.emit('warning',e));this.obs.on('engine-stopped',()=>{this.audioEpoch++;const wasRunning=this.running;this.running=false;clearInterval(this.audioTimer);clearInterval(this.videoTimer);clearInterval(this.syncTimer);clearInterval(this.healthTimer);this.watcher?.kill();const video=this.video;this.video=null;Promise.allSettled([Promise.resolve(video?.stop()),this.automaticPreservation||Promise.resolve(),...Array.from(this.pendingAudioClaims.values(),claim=>claim.promise)]).then(()=>this.obs.close().catch(()=>{}));this.inputs.clear();this.inputSettings.clear();if(wasRunning)this.emit('warning','Kayıt motoru kapandı. Tampon durdu; yeniden başlatabilirsin.');});}
+ constructor(root,options={}){super();this.liveness=new CaptureLiveness();this.obsFaultHookReady=false;this.gameCatalog=options.gameCatalog;this.listWindows=options.listWindows||(()=>listGameWindows(path.join(__dirname,'../tools/window-watcher.exe')));this.enumerateDisplays=options.enumerateDisplays||enumerateDisplays;this.audioSyncProfile=options.audioSyncProfile||null;this.syncOffsets=resolveAudioSync(null,null);this.obs=new OBS(root);this.root=root;this.inputs=new Set();this.inputSettings=new Map();this.audio=[];this.audioSources=new Map();this.audioApps=new Map();this.audioFailures=new Map();this.audioWarningKeys=new Set();this.replaySnapshots=new Map();this.pendingAudioClaims=new Map();this.recoveryConfirmations=new Map();this.recoveryManifests=[];this.recoveryRequired=null;this.owner=this;this.dynamicAudio=false;this.audioEpoch=0;this.lastGame='Masaüstü';this.focus=null;this.running=false;this.obs.on('ReplayBufferRecoveryRequired',d=>{this.recoveryRequired=d.keepAlive?d:null;this.emit('recovery-required',d);this.emit('save-failed',new Error(d.message||'Tampon kurtarma bekliyor.'));this.refreshRecoveries().catch(()=>{});});this.obs.on('AudioSessionsChanged',()=>{if(this.running)this.refreshAudio().catch(e=>this.emit('warning',e.message));});this.obs.on('ReplayBufferSaved',d=>{this.lastSnapshot=d;this.replaySnapshots.set(d.savedReplayPath,d);while(this.replaySnapshots.size>16)this.replaySnapshots.delete(this.replaySnapshots.keys().next().value);if(d.automatic){this.automaticPreservation=this.listenerCount('automatic-replay')?new Promise((complete,fail)=>this.emit('automatic-replay',{detail:d,complete,fail})):Promise.resolve();this.automaticPreservation.catch(error=>this.emit('warning','Tampon geçmişi ham dosyada korundu: '+error.message));}else{if(this.dynamicAudio&&this.listenerCount('saved')){let resolve;const promise=new Promise(done=>resolve=done);this.pendingAudioClaims.set(d.savedReplayPath,{promise,resolve});}this.emit('saved',d.savedReplayPath);}});this.obs.on('AudioReplayWarning',d=>this.emit('warning',d.message||String(d)));this.obs.on('ReplayBufferSaveFailed',d=>this.emit('save-failed',new Error(d.message||'Klip kaydedilemedi.')));this.obs.on('engine-error',e=>this.emit('warning',e));this.obs.on('engine-stopped',()=>{const wasRunning=this.running;if(wasRunning||this.engineFault)this.markEngineFault('engine-exited',{exited:true});this.audioEpoch++;this.running=false;clearInterval(this.audioTimer);clearInterval(this.videoTimer);clearInterval(this.syncTimer);clearInterval(this.healthTimer);this.watcher?.kill();const video=this.video,stoppedSession=this.obs.session;this.video=null;if(video)video.stopped=true;if(!this.engineFault)Promise.allSettled([Promise.resolve(video?.stop()),this.automaticPreservation||Promise.resolve(),...Array.from(this.pendingAudioClaims.values(),claim=>claim.promise)]).then(()=>{if(!this.engineFault&&this.obs.session===stoppedSession)return this.obs.close().catch(()=>{});});this.inputs.clear();this.inputSettings.clear();if(wasRunning)this.emit('warning','Kayıt motoru kapandı. Tampon durdu; yeniden başlatabilirsin.');});this.attachFaultObservers();}
+ attachFaultObservers(){if(this.obsFaultHookReady)return;this.obsFaultHookReady=true;this.obs.on('output-stopped',detail=>this.markEngineFault('output-stopped',detail));this.obs.on('ReplayEncoderFailed',detail=>this.markEngineFault('encoder-failed',detail));}
  async configure(c,bufferDir){await fs.mkdir(bufferDir,{recursive:true});}
  get displays(){return this._displays||[];}
  get displaySelection(){return this._displaySelection||selectDisplay(this.config,this.displays,this.gameMonitorId);}
@@ -28,9 +32,10 @@ class Capture extends EventEmitter{
   });this.displayQueue=work;return work;
  }
  async acceptDisplays(displays){
-  const next=normalizeDisplays(displays);
+  const next=normalizeDisplays(displays),changed=this.displays.length>0&&JSON.stringify(next)!==JSON.stringify(this.displays);
   if(JSON.stringify(next)!==JSON.stringify(this.displays)){this._displays=next;this.emit('displays',next);}
   await this.applyDisplaySelection();
+  if(changed)await this.video?.topologyChanged?.();
  }
  async applyDisplaySelection(){
   const selected=selectDisplay(this.config,this.displays,this.gameMonitorId);
@@ -55,7 +60,7 @@ class Capture extends EventEmitter{
  async start(c,bufferDir){
   if(this.recoveryRequired?.keepAlive)throw new Error('Önce bekleyen tamponu kurtar.');if(this.running)return;
   if(this.obs.socket?.readyState===1)await this.obs.close();
-  this.audioEpoch++;this.health=null;this.healthObservedAt=0;this.lastSnapshot=null;this.replaySnapshots.clear();this.recoveryConfirmations.clear();this.recoveryRequired=null;this.pendingAudioClaims.clear();this.automaticPreservation=null;this.focus=null;this.syncEndpointAtStart=null;this.syncChangePending=false;this.syncOffsets=resolveAudioSync(null,null);this.lastWindow=null;this.lastGame='Masaüstü';this.activeGameExe=c.targetExe||null;this.gameMonitorId='';
+  this.sessionId=crypto.randomUUID();this.engineFault=null;this.approvedRecoveryCheckpoint=null;this.audioEpoch++;this.health=null;this.healthObservedAt=0;this.lastSnapshot=null;this.replaySnapshots.clear();this.recoveryConfirmations.clear();this.recoveryRequired=null;this.pendingAudioClaims.clear();this.automaticPreservation=null;this.focus=null;this.syncEndpointAtStart=null;this.syncChangePending=false;this.syncOffsets=resolveAudioSync(null,null);this.lastWindow=null;this.lastGame='Masaüstü';this.activeGameExe=c.targetExe||null;this.gameMonitorId='';
   this.bufferDir=path.resolve(bufferDir);this.audioSnapshotRoot=path.join(this.bufferDir,'audio-snapshots');this.audioSignature=null;this.audioSources.clear();this.audioApps.clear();this.audioFailures.clear();await this.configure(c,bufferDir);await this.obs.launch(c,bufferDir);this.config=c;
   const o=this.obs;let scenes;for(let attempt=0;attempt<80;attempt++){try{scenes=await o.call('GetSceneList');break;}catch(e){if(attempt===79)throw e;await new Promise(r=>setTimeout(r,250));}}if(!scenes.scenes.some(s=>s.sceneName==='Klip'))await o.call('CreateScene',{sceneName:'Klip'});
   await o.call('SetCurrentProgramScene',{sceneName:'Klip'});
@@ -75,32 +80,58 @@ class Capture extends EventEmitter{
   this.video=new VideoSources(o,{config:c,ensureInput:this.ensureInput.bind(this),onChange:source=>this.emit('capture-source',source),onWarning:message=>this.emit('warning',message)});
   await this.video.initialize({displayId:this.displayId,gameId:this.gameId,windowId:items.find(i=>i.sourceName==='Klip Pencere')?.sceneItemId});
   await this.listDisplays();
-  if(c.mode!=='screen'){const windows=await o.call('GetInputPropertiesListPropertyItems',{inputName:'Klip Oyun',propertyName:'window'});const target=windows.propertyItems.find(i=>gameProcess(String(i.itemValue).split(':').at(-1),c.targetExe));if(target){const exe=String(target.itemValue).split(':').at(-1);await this.video.setTarget(target.itemValue);this.lastGame=gameName(exe);this.activeGameExe=exe;}else if(c.targetExe&&c.mode==='game')throw new Error('Hedef oyun penceresi bulunamadı. Oyunu açıp dosya adını kontrol et.');}
+  if(c.mode!=='screen'){
+   const windows=await o.call('GetInputPropertiesListPropertyItems',{inputName:'Klip Oyun',propertyName:'window'});
+   const inventory=this.gameCatalog?await this.listWindows().catch(()=>[]):[];
+   let match;
+   for(const item of windows.propertyItems){const [title,cls,exe]=String(item.itemValue).split(':').map(v=>v.replaceAll('#3A',':').replaceAll('#22','#'));const identity=inventory.find(w=>w.exe.toLowerCase()===exe?.toLowerCase()&&w.class===cls&&w.title===title)||{exe,class:cls,title};const profile=this.matchGame(identity);if(profile){match={item,identity,profile};break;}}
+   if(match){await this.video.setTarget(match.item.itemValue,{captureMethod:match.profile.captureMethod});this.lastGame=match.profile.name;this.activeGameExe=match.identity.exe;}
+   else if(c.targetExe&&c.mode==='game')throw new Error('Hedef oyun penceresi bulunamadı. Oyunu açıp dosya adını kontrol et.');
+  }
   await this.updateVisibility(false);
   this.audio=[];await this.refreshAudio();
   if(c.mode==='game'){let ready=false;for(let i=0;i<60;i++){if(await this.video.check()){ready=true;break;}await new Promise(r=>setTimeout(r,200));}if(!ready)throw new Error('Oyun ve Windows pencere yakalama görüntü alamadı. Oyunu açıp hedef adı kontrol et; gerekirse kenarlıksız pencere modunu dene.');}
   await o.call('StartReplayBuffer');this.running=true;this.started=Date.now();
-  this.watcher=spawn(path.join(__dirname,'../tools/window-watcher.exe'),c.targetExe?['--target-exe',c.targetExe]:[],{windowsHide:true,stdio:['ignore','pipe','ignore']});let tail='';
+  this.watcher=spawn(path.join(__dirname,'../tools/window-watcher.exe'),[...c.targetExe?['--target-exe',c.targetExe]:[],...this.gameCatalog?.file?['--catalog',this.gameCatalog.file]:[]],{windowsHide:true,stdio:['ignore','pipe','ignore']});let tail='';
   this.watcher.on('error',e=>this.emit('warning','Etkin pencere izlenemiyor: '+e.message));
   this.watcher.stdout.on('data',b=>{tail+=b.toString();const lines=tail.split(/\r?\n/);tail=lines.pop();for(const line of lines)try{this.onFocus(JSON.parse(line)).catch(e=>this.emit('warning',e.message));}catch{}});
   this.audioTimer=setInterval(()=>this.refreshAudio().catch(e=>this.emit('warning',e.message)),this.dynamicAudio?1000:12000);
   if(this.audioSyncProfile)this.syncTimer=setInterval(()=>{if(this.running)this.refreshSyncProfile().catch(e=>{if(this.running)this.emit('warning',e.message);});},1000);
-  this.healthTimer=setInterval(()=>{if(this.running)this.obs.call('GetCaptureHealth').then(health=>{this.health=health;this.healthObservedAt=Date.now();this.emit('health',health);}).catch(()=>{});},1000);
+  this.healthTimer=setInterval(()=>{const reason=this.liveness.check(this);if(reason)this.markEngineFault(reason);this.pollHealth().catch(()=>{});},1000);
   this.videoTimer=setInterval(()=>this.video?.check().catch(e=>this.emit('warning',e.message)),500);
  }
  async updateVisibility(isGame){await this.video?.setFocus(isGame);}
- async onFocus(f){
-  const work=(this.focusQueue||Promise.resolve()).catch(()=>{}).then(()=>this.applyFocus(f));this.focusQueue=work;return work;
+ pollHealth(){
+  if(this.healthPolling)return this.healthPolling;
+  if(!this.running)return Promise.resolve();
+  const epoch=this.audioEpoch;
+  const work=this.obs.call('GetCaptureHealth',{},5000).then(health=>{if(this.running&&epoch===this.audioEpoch){this.health=health;this.healthObservedAt=Date.now();this.emit('health',health);}});
+  this.healthPolling=work;work.then(()=>{if(this.healthPolling===work)this.healthPolling=null;},()=>{if(this.healthPolling===work)this.healthPolling=null;});return work;
  }
+ onFocus(f){
+  // Keep one in-flight update and the newest pending focus, never an Alt+Tab backlog.
+  const previous=this.pendingFocus;
+  this.pendingFocus={...f,...!f.displays&&previous?.displays?{displays:previous.displays}:{},epoch:this.audioEpoch};
+  if(this.focusQueue)return this.focusQueue;
+  const work=(async()=>{let error;while(this.pendingFocus){const next=this.pendingFocus;this.pendingFocus=null;if(next.epoch!==this.audioEpoch)continue;try{await this.applyFocus(next);}catch(e){error=e;}}if(error)throw error;})();
+  this.focusQueue=work;work.then(()=>{if(this.focusQueue===work)this.focusQueue=null;},()=>{if(this.focusQueue===work)this.focusQueue=null;});return work;
+ }
+ matchGame(window){return resolveGame(window,this.gameCatalog?.data,this.config?.targetExe);}
+ async refreshGameProfile(){if(this.lastObservation)await this.onFocus({...this.lastObservation,displays:null,displayError:null});}
  async applyFocus(f){
   if(!this.running)return;
+  const previousGame=this.lastGame;this.lastObservation=f;
   let displayError;
   if(f.displayError){this.publishDisplaySelection({...this.displaySelection,fallback:true,reason:'enumeration-failed',error:f.displayError});displayError=new Error(f.displayError);if(typeof f.exe!=='string')throw displayError;}
-  const isGame=gameProcess(f.exe||'',this.config.targetExe);let targetError;
-  if(isGame){this.activeGameExe=f.exe;this.lastGame=gameName(f.exe);
-   if(this.lastWindow!==f.hwnd){const escape=s=>s.replaceAll('#','#22').replaceAll(':','#3A');try{await this.video?.setTarget([f.title,f.class,f.exe].map(escape).join(':'));this.lastWindow=f.hwnd;}catch(error){targetError=error;}}
+  const profile=this.matchGame(f),isGame=!!profile;let targetError;
+  const tracked=f.gameWindow&&this.matchGame(f.gameWindow)?f.gameWindow:null;
+  const game=isGame?f:tracked;
+  // Game-only mode follows its game while another application has focus.
+  const target=isGame?f:this.config.mode==='game'?tracked:null,targetProfile=target&&this.matchGame(target);
+  if(target){this.activeGameExe=target.exe;this.lastGame=targetProfile.name;
+   const key=JSON.stringify([target.hwnd,target.exePath,target.class,targetProfile.captureMethod]);
+   if(this.lastWindow!==target.hwnd||this.lastTargetKey!==key){const escape=s=>String(s||'').replaceAll('#','#22').replaceAll(':','#3A');try{await this.video?.setTarget([target.title,target.class,target.exe].map(escape).join(':'),{captureMethod:targetProfile.captureMethod});this.lastWindow=target.hwnd;this.lastTargetKey=key;}catch(error){targetError=error;}}
   }
-  const game=f.gameWindow&&gameProcess(f.gameWindow.exe,this.config.targetExe)?f.gameWindow:isGame?f:null;
   if(game?.monitorId)this.gameMonitorId=game.monitorId;
   try{
    if(displayError)throw displayError;
@@ -112,6 +143,7 @@ class Capture extends EventEmitter{
    }else if(this.displays.length)await this.applyDisplaySelection();
   }catch(error){displayError=error;}
   if(this.focus!==isGame){this.focus=isGame;await this.updateVisibility(isGame);this.emit('focus',{game:this.lastGame,isGame});if(isGame)this.refreshAudio().catch(()=>{});}
+  else if(previousGame!==this.lastGame)this.emit('focus',{game:this.lastGame,isGame});
   if(targetError||displayError)throw targetError||displayError;
  }
  async refreshAudio(){
@@ -135,9 +167,12 @@ class Capture extends EventEmitter{
   for(const track of [1,2,3,4,5,6]){const assigned=track===1||track===6||this.config.autoAudio!==false&&this.audio.some(a=>a.track===track);const enabled=assigned&&this.config.audioEnabled?.[track]!==false;const name=track===1?'Klip Sistem Sesi':track===6?'Klip Mikrofon':'Klip Ses '+track;await o.call('SetInputMute',{inputName:name,inputMuted:!enabled}).catch(()=>{});}
  }
  async ensureBaseAudio(){
+  const epoch=this.audioEpoch,key=JSON.stringify([epoch,this.config.audioEnabled?.[1]!==false,this.config.audioEnabled?.[6]!==false,this.syncOffsets]);
+  if(this.baseAudioKey===key)return;
   await this.ensureInput('Klip Sistem Sesi','ember_system_audio_capture',{target_process_id:process.pid});await this.obs.call('SetInputAudioTracks',{inputName:'Klip Sistem Sesi',inputAudioTracks:{1:true,2:false,3:false,4:false,5:false,6:false}});
   await this.ensureInput('Klip Mikrofon','wasapi_input_capture',{device_id:'default'});await this.obs.call('SetInputAudioTracks',{inputName:'Klip Mikrofon',inputAudioTracks:{1:this.config.audioEnabled?.[1]!==false,2:false,3:false,4:false,5:false,6:true}});
   for(const track of [1,6])await this.obs.call('SetInputMute',{inputName:track===1?'Klip Sistem Sesi':'Klip Mikrofon',inputMuted:this.config.audioEnabled?.[track]===false});
+  if(epoch===this.audioEpoch)this.baseAudioKey=key;
  }
  async refreshDynamicAudio(){
   const epoch=this.audioEpoch;const result=await this.obs.call('ListAudioSessions',{excludedProcessId:process.pid}),seen=new Set(),now=Date.now();if(epoch!==this.audioEpoch)return;
@@ -224,6 +259,45 @@ class Capture extends EventEmitter{
   }finally{const claim=this.pendingAudioClaims.get(original);claim?.resolve();this.pendingAudioClaims.delete(original);}
  }
  async save(){if(!this.running&&!this.recoveryRequired?.keepAlive)throw new Error('Önce tamponu başlat.');return new Promise((resolve,reject)=>{const fail=e=>{clearTimeout(timeout);this.off('saved',done);this.off('save-failed',fail);reject(e);};const done=file=>{clearTimeout(timeout);this.off('save-failed',fail);resolve(file);};const timeout=setTimeout(()=>fail(new Error('Klip kaydedilemedi')),130000);this.once('saved',done);this.once('save-failed',fail);this.obs.call('SaveReplayBuffer').catch(fail);});}
+ markEngineFault(kind,detail={}){
+  if(this.engineFault){if(detail.exited){this.engineFault.exited=true;if(this.recoveryRequired)this.recoveryRequired.keepAlive=false;}return;}
+  if(!this.running)return;
+  const session=this.obs.session,processId=this.obs.process?.pid||session?.child?.pid;
+  const fault={id:(this.sessionId||String(this.started))+':'+processId,kind,processId,processCreatedAt:this.health?.processResources?.createdAt100ns,processStartedAt:session?.startedAt,lastVideoEndNs:this.health?.lastVideoPresentationEndNs||'0',exited:detail.exited===true};
+  this.engineFault=fault;this.running=false;this.audioEpoch++;
+  clearInterval(this.audioTimer);clearInterval(this.videoTimer);clearInterval(this.syncTimer);clearInterval(this.healthTimer);this.watcher?.kill();if(this.video)this.video.stopped=true;
+  this.recoveryRequired={keepAlive:!fault.exited,message:'Kayıt motoru yanıt vermiyor. Tampon korunuyor.'};
+  this.emit('save-failed',new Error('Kayıt motoru toparlanıyor; tampon korunuyor.'));this.emit('engine-fault',fault);
+ }
+ async prepareEngineRecovery(fault){
+  const owner={...fault,bufferDir:this.bufferDir};let prepared;
+  if(this.obs.ready&&this.obs.process){
+   try{const sealed=await this.obs.call('SealReplayForRecovery',{},3000);prepared=sealed.empty?{empty:true}:await readEngineCheckpoint(sealed.manifest,owner);prepared.graceful=true;}catch{}
+  }
+  if(!prepared){
+   const alive=!!this.obs.process&&!fault.exited;
+   const candidate=await findEngineCheckpoint({...owner,lastVideoEndNs:'0'},{allowUnsealed:true});
+   if(!candidate)throw new Error('Tampon korunamadı; doğrulanmış kurtarma checkpoint bulunamadığı için motor kapatılmadı.');
+   if(alive){
+    await requestCheckpointSeal(candidate);
+    for(let i=0;i<20&&!prepared;i++){await new Promise(resolve=>setTimeout(resolve,400));try{prepared=await readEngineCheckpoint(candidate.manifest,owner);}catch{}}
+    if(!prepared)throw new Error('Tampon korunamadı; kurtarma kaydı tamamlanmadığı için motor kapatılmadı.');
+   }else{prepared=await readEngineCheckpoint(candidate.manifest,{...owner,lastVideoEndNs:'0'},{allowUnsealed:true});prepared.partial=BigInt(prepared.identity.replayEndMonotonicNs)<BigInt(owner.lastVideoEndNs||'0');}
+  }
+  prepared.ownerProcessId=fault.processId;this.approvedRecoveryCheckpoint=prepared;return prepared;
+ }
+ async disposeForEngineRecovery(checkpoint){
+  if(checkpoint!==this.approvedRecoveryCheckpoint)throw new Error('A validated checkpoint is required before disposing the capture engine.');
+  const session=this.obs.session;
+  if(checkpoint.graceful)await this.obs.close({requestTimeoutMs:3000,killAfterMs:1000});else await this.obs.terminate();
+  if(session){let timer;try{await Promise.race([session.exited,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('Kayıt motoru henüz kapanmadı. Kurtarma dosyaları korundu.')),3000);})]);}finally{clearTimeout(timer);}}
+  this.video=null;this.inputs.clear();this.inputSettings.clear();this.recoveryRequired=checkpoint.empty?null:{keepAlive:false,recoveryManifest:checkpoint.manifest};
+ }
+ async recoverEngineReplay(checkpoint){
+  if(checkpoint.empty){this.recoveryRequired=null;return;}
+  if(!this.obs.ready){await this.obs.launch(this.config,this.bufferDir);const kinds=(await this.obs.call('GetInputKindList')).inputKinds;this.dynamicAudio=kinds.includes('ember_process_audio_capture');}
+  await this.obs.call('RecoverReplay',{manifest:checkpoint.manifest},150000);await this.automaticPreservation;this.recoveryRequired=null;await this.refreshRecoveries();
+ }
  async stop({discardRecovery=false}={}){
   if(this.recoveryRequired?.keepAlive&&!discardRecovery)throw new Error('Önce bekleyen tamponu kurtar.');
   for(const claim of this.pendingAudioClaims.values())claim.resolve();this.pendingAudioClaims.clear();this.audioEpoch++;this.running=false;clearInterval(this.audioTimer);clearInterval(this.videoTimer);clearInterval(this.syncTimer);clearInterval(this.healthTimer);this.watcher?.kill();await this.video?.stop().catch(()=>{});this.video=null;

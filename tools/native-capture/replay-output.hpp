@@ -34,13 +34,17 @@ public:
  DWORD finish(bool check=true){if(!process)return 0;if(input){CloseHandle(input);input=nullptr;}if(WaitForSingleObject(process,30000)==WAIT_TIMEOUT){TerminateProcess(process,124);WaitForSingleObject(process,5000);}DWORD code=1;GetExitCodeProcess(process,&code);if(deadline.joinable())deadline.join();CloseHandle(process);process=nullptr;CloseHandle(log);log=nullptr;if(check&&code)throw std::runtime_error("Replay mux helper failed ("+std::to_string(code)+")");return code;}
 };
 class Output {
+ struct MuxSetup {std::vector<std::string> args;std::vector<std::vector<uint8_t>> headers;std::vector<int> sampleRates;};
+ std::unique_ptr<MuxSetup> cachedMux;
  obs_output_t *output;
  std::filesystem::path directory,helper;
  Storage storage;
  int seconds;
  uint64_t limit,reserve,saveReserve;
  std::unique_ptr<Ring> ring;
- std::atomic<bool> active{false},saving{false};
+ std::atomic<bool> active{false},saving{false},intentionalStop{false},preserveOnClose{false},checkpointSealRequested{false};
+ std::atomic<int64_t> lastVideoEndNs{0};
+ std::mutex checkpointWriteMutex;
  std::atomic<uint64_t> packetAt{0},videoAt{0},savedSequence{0},videoFrames{0},checkpointAt{0};
  std::thread checkpointThread;std::mutex checkpointMutex,checkpointStopMutex;std::condition_variable checkpointChanged;bool checkpointStopping=false;std::filesystem::path periodicManifest;std::vector<std::shared_ptr<Segment>> periodicOwners;std::string checkpointError;
  std::function<DurableAudio(int64_t,int64_t)> audioCheckpointObserver;
@@ -58,12 +62,22 @@ class Output {
  static const char *name(void*){return "Ember bounded replay journal";}
  static void *create(obs_data_t *settings,obs_output_t *output){try{return new Output(settings,output);}catch(const std::exception &e){obs_output_set_last_error(output,e.what());return nullptr;}}
  static void destroy(void *data){delete static_cast<Output*>(data);}
- static bool start(void *data){auto &self=*static_cast<Output*>(data);try{if(self.storage==Storage::Disk)collectCheckpointOrphans(self.directory);if(self.saveThread.joinable())self.saveThread.join();if(!obs_output_can_begin_data_capture(self.output,0)||!obs_output_initialize_encoders(self.output,0))return false;{std::lock_guard<std::mutex> lock(self.state);self.ring=std::make_unique<Ring>(self.storage,self.directory,(int64_t)self.seconds*1000000000LL,self.limit,self.reserve);self.haveVideoOrigin=false;self.videoOriginNs=0;self.failureReason.clear();self.recoveryRequested=false;self.emergencyManifest.clear();self.heldSnapshotId.clear();self.heldVideoSnapshot.reset();}self.packetAt=0;self.videoAt=0;self.videoFrames=0;self.active=true;obs_output_begin_data_capture(self.output,0);self.startCheckpoints();return true;}catch(const std::exception &e){obs_output_set_last_error(self.output,e.what());return false;}}
- static void stop(void *data,uint64_t){auto &self=*static_cast<Output*>(data);self.active=false;obs_output_end_data_capture(self.output);self.stopCheckpoints(self.failureReason.empty()||!self.emergencyManifest.empty());}
- static void encoded(void *data,encoder_packet *packet){if(!packet)static_cast<Output*>(data)->fail("NVENC or AAC encoding failed");}
+ static bool start(void *data){auto &self=*static_cast<Output*>(data);try{collectCheckpointOrphans(self.directory);if(self.saveThread.joinable())self.saveThread.join();if(!obs_output_can_begin_data_capture(self.output,0)||!obs_output_initialize_encoders(self.output,0))return false;{std::lock_guard<std::mutex> lock(self.state);self.ring=std::make_unique<Ring>(self.storage,self.directory,(int64_t)self.seconds*1000000000LL,self.limit,self.reserve);self.haveVideoOrigin=false;self.videoOriginNs=0;self.cachedMux.reset();self.failureReason.clear();self.recoveryRequested=false;self.emergencyManifest.clear();self.heldSnapshotId.clear();self.heldVideoSnapshot.reset();}self.packetAt=0;self.videoAt=0;self.videoFrames=0;self.lastVideoEndNs=0;self.intentionalStop=false;self.preserveOnClose=false;self.checkpointSealRequested=false;self.active=true;obs_output_begin_data_capture(self.output,0);self.startCheckpoints();return true;}catch(const std::exception &e){obs_output_set_last_error(self.output,e.what());return false;}}
+ static void stop(void *data,uint64_t){
+  auto &self=*static_cast<Output*>(data);self.active=false;
+  if(!self.intentionalStop){self.preserveOnClose=true;self.checkpointSealRequested=true;self.checkpointChanged.notify_all();}
+  obs_output_end_data_capture(self.output);
+  if(self.intentionalStop)self.stopCheckpoints(!self.emergencyManifest.empty()||(!self.preserveOnClose&&self.failureReason.empty()));
+ }
+ static void encoded(void *data,encoder_packet *packet){
+  if(packet)return;auto &self=*static_cast<Output*>(data);if(self.intentionalStop)return;
+  self.active=false;self.preserveOnClose=true;{std::lock_guard<std::mutex> lock(self.state);self.failureReason="NVENC or AAC encoding failed";}
+  self.checkpointSealRequested=true;self.checkpointChanged.notify_all();
+  event("ReplayEncoderFailed",{{"message","NVENC or AAC encoding failed"}});
+ }
  static void packet(obs_output_t*,encoder_packet *packet,encoder_packet_time *timing,void *data){auto &self=*static_cast<Output*>(data);if(!self.active)return;try{self.append(*packet,timing);}catch(const std::exception &e){self.fail(e.what());}}
  void fail(const std::string &message){
-  if(!active.exchange(false))return;stopCheckpoints(false);obs_output_set_last_error(output,message.c_str());
+  if(!active.exchange(false))return;preserveOnClose=true;stopCheckpoints(false);obs_output_set_last_error(output,message.c_str());
   event("ReplayBufferLimitReached",{{"message",message},{"storage",storage==Storage::Disk?"disk":"ram"},{"historyRetained",false},{"preservingHistory",true}});
   bool busy;{std::lock_guard<std::mutex> lock(state);failureReason=message;busy=saving.load();recoveryRequested=true;}
   try{Snapshot frozen;json identity;{std::lock_guard<std::mutex> lock(state);frozen=ring->snapshot();if(heldSnapshotId.empty()){heldSnapshotId=std::to_string(GetCurrentProcessId())+"-"+std::to_string(os_gettime_ns())+"-"+std::to_string(++savedSequence);heldVideoSnapshot=std::make_unique<Snapshot>(frozen);}identity={{"snapshotId",heldSnapshotId},{"replayStartMonotonicNs",std::to_string(frozen.startNs)},{"replayEndMonotonicNs",std::to_string(frozen.endNs)},{"automatic",true},{"holdWindow",true}};}if(snapshotObserver)snapshotObserver(identity);}catch(const std::exception &e){event("AudioReplayWarning",{{"message",e.what()}});}
@@ -74,17 +88,17 @@ class Output {
  void notifyRecovery(const std::string &message){json detail={{"message",message},{"keepAlive",emergencyManifest.empty()},{"historyRetained",true},{"applicationStemsRetained",true}};{std::lock_guard<std::mutex> lock(state);if(heldVideoSnapshot){detail["snapshotId"]=heldSnapshotId;detail["replayStartMonotonicNs"]=std::to_string(heldVideoSnapshot->startNs);detail["replayEndMonotonicNs"]=std::to_string(heldVideoSnapshot->endNs);}else if(!ring||!ring->retainedBytes()){detail["historyRetained"]=false;detail["keepAlive"]=false;}}if(!emergencyManifest.empty())detail["recoveryManifest"]=emergencyManifest.u8string();event("ReplayBufferRecoveryRequired",detail);if(!detail["keepAlive"].get<bool>())obs_output_signal_stop(output,OBS_OUTPUT_ERROR);}
  void discardUnlessHeld(const json &identity){bool held;const auto id=identity.at("snapshotId").get<std::string>();{std::lock_guard<std::mutex> lock(state);held=heldSnapshotId==id;}if(!held&&discardObserver)try{discardObserver(id);}catch(...){} }
  void append(const encoder_packet &packet,const encoder_packet_time *timing){
-  std::lock_guard<std::mutex> lock(state);if(!ring)return;
+  std::lock_guard<std::mutex> lock(state);if(!ring||!active)return;
   PacketInfo info;info.video=packet.type==OBS_ENCODER_VIDEO;info.keyframe=packet.keyframe;info.pts=packet.pts;info.dts=packet.dts;info.track=(uint32_t)packet.track_idx;info.sysDtsUsec=packet.sys_dts_usec;info.timebaseNum=packet.timebase_num;info.timebaseDen=packet.timebase_den;
   require(info.timebaseNum>0&&info.timebaseDen>0,"Invalid replay packet timebase");
   const auto ptsNs=(int64_t)std::llround((long double)packet.pts*info.timebaseNum*1000000000.0L/info.timebaseDen);
   info.durationNs=info.video?(int64_t)std::llround((long double)info.timebaseNum*1000000000.0L/info.timebaseDen):(int64_t)std::llround((long double)obs_encoder_get_frame_size(packet.encoder)*1000000000.0L/obs_encoder_get_sample_rate(packet.encoder));
   if(info.video){require(timing&&timing->cts,"OBS did not supply the video composition timestamp; cannot guarantee replay/audio alignment");info.presentationNs=(int64_t)timing->cts;if(!haveVideoOrigin){videoOriginNs=info.presentationNs-ptsNs;haveVideoOrigin=true;}videoAt=os_gettime_ns();}
   else {if(!haveVideoOrigin)return;info.presentationNs=videoOriginNs+ptsNs;}
-  ring->append(info,packet.data,packet.size);if(info.video)++videoFrames;packetAt=os_gettime_ns();
+  if(info.video&&!cachedMux)cachedMux=std::make_unique<MuxSetup>(readMuxSetup(directory/".checkpoint-unused.mkv"));
+  ring->append(info,packet.data,packet.size);if(info.video){++videoFrames;lastVideoEndNs=info.presentationNs+info.durationNs;}packetAt=os_gettime_ns();
  }
- struct MuxSetup {std::vector<std::string> args;std::vector<std::vector<uint8_t>> headers;std::vector<int> sampleRates;};
- MuxSetup muxSetup(const std::filesystem::path &path){
+ MuxSetup readMuxSetup(const std::filesystem::path &path){
   MuxSetup setup;auto add=[&](const auto &v){setup.args.push_back(std::to_string(v));};auto *video=obs_output_get_video_encoder(output);obs_video_info info{};obs_get_video_info(&info);
   size_t tracks=0;while(tracks<MAX_OUTPUT_AUDIO_ENCODERS&&obs_output_get_audio_encoder(output,tracks))++tracks;
   setup.args.push_back(path.u8string());add(1);add(tracks);setup.args.push_back(obs_encoder_get_codec(video));
@@ -94,20 +108,38 @@ class Output {
   if(tracks){setup.args.push_back(obs_encoder_get_codec(obs_output_get_audio_encoder(output,0)));for(size_t i=0;i<tracks;++i){auto *audio=obs_output_get_audio_encoder(output,i);setup.args.push_back(obs_encoder_get_name(audio));auto *s=obs_encoder_get_settings(audio);add(obs_data_get_int(s,"bitrate"));obs_data_release(s);int rate=(int)obs_encoder_get_sample_rate(audio);setup.sampleRates.push_back(rate);add(rate);add(obs_encoder_get_frame_size(audio));add(obs_encoder_get_priming_samples(audio));add(2);header(audio);}}
   setup.args.push_back("");setup.args.push_back("avoid_negative_ts=disabled");return setup;
  }
+ MuxSetup muxSetup(const std::filesystem::path &path){require(cachedMux!=nullptr,"Replay codec headers are unavailable");auto result=*cachedMux;result.args[0]=path.u8string();return result;}
+ bool sealSignal(){
+  auto path=std::filesystem::path(periodicManifest.wstring()+L".seal");std::error_code error;if(!std::filesystem::exists(path,error))return false;
+  if((GetFileAttributesW(path.c_str())&FILE_ATTRIBUTE_REPARSE_POINT)||std::filesystem::file_size(path,error)>2048||error)return false;
+  try{std::ifstream input(path);json request;input>>request;return request.value("version",0)==1&&request.value("ownerProcessId",0u)==GetCurrentProcessId()&&request.value("ownerProcessCreatedAt",std::string())==std::to_string(processCreatedAt(GetCurrentProcess()))&&request.value("snapshotId",std::string())==periodicManifest.stem().u8string().substr(15);}catch(...){return false;}
+ }
  static void writePacket(MuxProcess &process,MuxPacket packet,const std::vector<uint8_t> &bytes){packet.size=(uint32_t)bytes.size();process.write(&packet,sizeof(packet));process.write(bytes.data(),bytes.size());}
+ json checkpointNow(bool tail){
+  std::lock_guard<std::mutex> writing(checkpointWriteMutex);Snapshot snapshot;
+  {std::lock_guard<std::mutex> lock(state);if(!ring)throw std::runtime_error("Replay history is unavailable");snapshot=ring->snapshot(!tail);}
+  auto setup=muxSetup(directory/".checkpoint-unused.mkv");DurableAudio audio;if(audioCheckpointObserver)audio=audioCheckpointObserver(snapshot.startNs,snapshot.endNs);
+  json identity={{"snapshotId",periodicManifest.stem().u8string().substr(15)},{"replayStartMonotonicNs",std::to_string(snapshot.startNs)},{"replayEndMonotonicNs",std::to_string(snapshot.endNs)},{"periodic",true},{"sealed",!active&&preserveOnClose},{"ownerProcessId",GetCurrentProcessId()},{"ownerProcessCreatedAt",std::to_string(processCreatedAt(GetCurrentProcess()))},{"applicationStemsRetained",audio.tracks.size()},{"checkpointIntervalSeconds",2}};
+  auto owners=writeCheckpoint(periodicManifest,snapshot,{{"args",setup.args},{"headers",setup.headers},{"sampleRates",setup.sampleRates}},identity,audio);releaseCheckpointOwners(periodicOwners);periodicOwners=std::move(owners);checkpointAt=os_gettime_ns();
+  {std::lock_guard<std::mutex> lock(state);checkpointError.clear();}
+  identity["manifest"]=periodicManifest.u8string();identity["bytes"]=snapshot.bytes;return identity;
+ }
  void startCheckpoints(){
-  if(storage!=Storage::Disk)return;
   checkpointStopping=false;checkpointAt=0;periodicManifest=directory/("Ember-Recovery-"+std::to_string(GetCurrentProcessId())+"-"+std::to_string(os_gettime_ns())+"-"+std::to_string(++savedSequence)+".json");
-  checkpointThread=std::thread([this]{SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);for(;;){std::unique_lock<std::mutex> wait(checkpointMutex);if(checkpointChanged.wait_for(wait,std::chrono::seconds(2),[&]{return checkpointStopping;}))return;wait.unlock();if(!active)return;
-   try{Snapshot snapshot;{std::lock_guard<std::mutex> lock(state);if(!ring)return;try{snapshot=ring->snapshot(true);}catch(...){continue;}}auto setup=muxSetup(directory/".checkpoint-unused.mkv");DurableAudio audio;if(audioCheckpointObserver)audio=audioCheckpointObserver(snapshot.startNs,snapshot.endNs);
-    json identity={{"snapshotId",periodicManifest.stem().u8string().substr(15)},{"replayStartMonotonicNs",std::to_string(snapshot.startNs)},{"replayEndMonotonicNs",std::to_string(snapshot.endNs)},{"periodic",true},{"ownerProcessId",GetCurrentProcessId()},{"ownerProcessCreatedAt",std::to_string(processCreatedAt(GetCurrentProcess()))},{"applicationStemsRetained",audio.tracks.size()},{"checkpointIntervalSeconds",2}};
-    auto owners=writeCheckpoint(periodicManifest,snapshot,{{"args",setup.args},{"headers",setup.headers},{"sampleRates",setup.sampleRates}},identity,audio);releaseCheckpointOwners(periodicOwners);periodicOwners=std::move(owners);checkpointAt=os_gettime_ns();{std::lock_guard<std::mutex> lock(state);checkpointError.clear();}
-   }catch(const std::exception &e){bool first;{std::lock_guard<std::mutex> lock(state);first=checkpointError.empty();checkpointError=e.what();}if(first)event("AudioReplayWarning",{{"message",std::string("Disk crash-recovery checkpoint failed: ")+e.what()}});}
+  checkpointThread=std::thread([this]{SetThreadPriority(GetCurrentThread(),THREAD_PRIORITY_BELOW_NORMAL);for(;;){
+   std::unique_lock<std::mutex> wait(checkpointMutex);checkpointChanged.wait_for(wait,std::chrono::seconds(2),[&]{return checkpointStopping||checkpointSealRequested.load();});if(checkpointStopping)return;wait.unlock();
+   const bool external=sealSignal();if(external){active=false;preserveOnClose=true;}
+   const bool requested=checkpointSealRequested.exchange(false)||external;if(!active&&!preserveOnClose)return;
+   if(!videoFrames)continue;
+   const auto last=videoAt.load(),now=os_gettime_ns();bool tail=requested||!active||(last&&now>last+3000000000ULL);
+   bool sealed=false;try{checkpointNow(tail);sealed=!active;if(external){std::error_code ignored;std::filesystem::remove(std::filesystem::path(periodicManifest.wstring()+L".seal"),ignored);}}catch(const std::exception &e){bool first;{std::lock_guard<std::mutex> lock(state);first=checkpointError.empty();checkpointError=e.what();}if(first)event("AudioReplayWarning",{{"message",std::string("Replay recovery checkpoint failed: ")+e.what()}});}
+   if(sealed)return;
   }});
  }
  void stopCheckpoints(bool discard){
   std::lock_guard<std::mutex> stopping(checkpointStopMutex);
   {std::lock_guard<std::mutex> lock(checkpointMutex);checkpointStopping=true;}checkpointChanged.notify_all();if(checkpointThread.joinable())checkpointThread.join();
+  if(!periodicManifest.empty()){std::error_code ignored;std::filesystem::remove(std::filesystem::path(periodicManifest.wstring()+L".seal"),ignored);}
   if(discard&&!periodicManifest.empty()&&retireCheckpoint(periodicManifest)){releaseCheckpointOwners(periodicOwners);checkpointAt=0;std::error_code ignored;std::filesystem::remove(std::filesystem::path(periodicManifest.wstring()+L".completed"),ignored);}
  }
  void removeAbandonedMuxFiles(){
@@ -124,12 +156,18 @@ class Output {
  }
 public:
  Output(obs_data_t *settings,obs_output_t *target):output(target),directory(std::filesystem::u8path(obs_data_get_string(settings,"directory"))),helper(std::filesystem::u8path(obs_data_get_string(settings,"mux_helper"))),storage(std::string(obs_data_get_string(settings,"storage"))=="disk"?Storage::Disk:Storage::Ram),seconds((int)obs_data_get_int(settings,"max_time_sec")),limit((uint64_t)obs_data_get_int(settings,"max_size_bytes")),reserve((uint64_t)obs_data_get_int(settings,"min_free_mb")*1048576ULL),saveReserve((uint64_t)obs_data_get_int(settings,"save_min_free_mb")*1048576ULL){removeAbandonedMuxFiles();obs_output_add_packet_callback(output,packet,this);}
- ~Output(){active=false;obs_output_remove_packet_callback(output,packet,this);if(saveThread.joinable())saveThread.join();stopCheckpoints(failureReason.empty()||!emergencyManifest.empty());}
+ ~Output(){active=false;obs_output_remove_packet_callback(output,packet,this);if(saveThread.joinable())saveThread.join();stopCheckpoints(!emergencyManifest.empty()||(!preserveOnClose&&failureReason.empty()));}
  static Output &from(obs_output_t *output){return *static_cast<Output*>(obs_obj_get_data(output));}
  void setSnapshotObserver(std::function<void(const json&)> observer,std::function<void(const std::string&)> discard={}){snapshotObserver=std::move(observer);discardObserver=std::move(discard);}
  void setAudioCheckpointObserver(std::function<DurableAudio(int64_t,int64_t)> observer){audioCheckpointObserver=std::move(observer);}
  static void registerType(){obs_output_info info{};info.id="ember_replay_journal";info.flags=OBS_OUTPUT_AV|OBS_OUTPUT_ENCODED|OBS_OUTPUT_MULTI_TRACK;info.get_name=name;info.create=create;info.destroy=destroy;info.start=start;info.stop=stop;info.encoded_packet=encoded;info.encoded_video_codecs="h264";info.encoded_audio_codecs="aac";obs_register_output(&info);}
- json status(){std::lock_guard<std::mutex> lock(state);const auto now=os_gettime_ns(),video=videoAt.load(),checkpoint=checkpointAt.load();return{{"nativeNowMonotonicNs",std::to_string(now)},{"encodedVideoFrames",videoFrames.load()},{"rendererLaggedFrames",obs_get_lagged_frames()},{"lastVideoPacketAgeMs",video?json(double(now-video)/1e6):json(nullptr)},{"lastCheckpointAgeMs",checkpoint?json(double(now-checkpoint)/1e6):json(nullptr)},{"crashRecoveryAvailable",checkpoint!=0},{"checkpointError",checkpointError},{"outputActive",obs_output_active(output)},{"journalAcceptingPackets",active.load()},{"storage",storage==Storage::Disk?"disk":"ram"},{"saving",saving.load()},{"retainedBytes",ring?ring->retainedBytes():0},{"liveBytes",ring?ring->liveBytes():0},{"limitBytes",limit},{"retainedDurationSeconds",ring?ring->retainedSeconds():0},{"lastEncodedPacketMonotonicNs",std::to_string(packetAt.load())},{"lastVideoPacketMonotonicNs",std::to_string(videoAt.load())}};}
+ void markIntentionalStop(){intentionalStop=true;}
+ json sealForRecovery(){
+  active=false;preserveOnClose=true;
+  if(!videoFrames){stopCheckpoints(false);return{{"empty",true},{"ownerProcessId",GetCurrentProcessId()}};}
+  auto result=checkpointNow(true);stopCheckpoints(false);result["sealed"]=true;return result;
+ }
+ json status(){std::lock_guard<std::mutex> lock(state);const auto now=os_gettime_ns(),video=videoAt.load(),checkpoint=checkpointAt.load();return{{"nativeNowMonotonicNs",std::to_string(now)},{"lastVideoPresentationEndNs",std::to_string(lastVideoEndNs.load())},{"checkpointManifest",periodicManifest.u8string()},{"failureReason",failureReason},{"encodedVideoFrames",videoFrames.load()},{"rendererLaggedFrames",obs_get_lagged_frames()},{"lastVideoPacketAgeMs",video?json(double(now-video)/1e6):json(nullptr)},{"lastCheckpointAgeMs",checkpoint?json(double(now-checkpoint)/1e6):json(nullptr)},{"crashRecoveryAvailable",checkpoint!=0},{"checkpointError",checkpointError},{"outputActive",obs_output_active(output)},{"journalAcceptingPackets",active.load()},{"storage",storage==Storage::Disk?"disk":"ram"},{"saving",saving.load()},{"retainedBytes",ring?ring->retainedBytes():0},{"liveBytes",ring?ring->liveBytes():0},{"limitBytes",limit},{"retainedDurationSeconds",ring?ring->retainedSeconds():0},{"lastEncodedPacketMonotonicNs",std::to_string(packetAt.load())},{"lastVideoPacketMonotonicNs",std::to_string(videoAt.load())}};}
  json save(bool automatic=false){
   bool expected=false;require(saving.compare_exchange_strong(expected,true),"A replay save is already in progress");
   try{if(saveThread.joinable())saveThread.join();Snapshot snapshot;std::string id;{std::lock_guard<std::mutex> lock(state);require(ring!=nullptr,"Replay history is unavailable");snapshot=heldVideoSnapshot?*heldVideoSnapshot:ring->snapshot();if(automatic)recoveryRequested=false;id=heldSnapshotId.empty()?std::to_string(GetCurrentProcessId())+"-"+std::to_string(os_gettime_ns())+"-"+std::to_string(++savedSequence):heldSnapshotId;}

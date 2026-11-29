@@ -26,6 +26,7 @@
 #define EXPORT __declspec(dllimport)
 #include "obs.h"
 #include "source-health.hpp"
+#include "process-resources.hpp"
 
 using json=nlohmann::json;
 namespace fs=std::filesystem;
@@ -62,11 +63,11 @@ class Engine{
  std::unique_ptr<ember_audio_replay::Manager> audioReplay;
  std::mutex stopMutex;
  std::condition_variable stopCondition;
- bool outputStopped=true;
+ bool outputStopped=true;std::atomic<bool> requestedOutputStop{false};
  static void onStopped(void *opaque,calldata_t *data){
   auto &self=*static_cast<Engine*>(opaque);int code=(int)calldata_int(data,"code");
   {std::lock_guard<std::mutex> lock(self.stopMutex);self.outputStopped=true;}self.stopCondition.notify_all();
-  event("ReplayBufferStateChanged",{{"outputActive",false},{"outputState","OBS_WEBSOCKET_OUTPUT_STOPPED"},{"outputCode",code}});
+  event("ReplayBufferStateChanged",{{"outputActive",false},{"outputState","OBS_WEBSOCKET_OUTPUT_STOPPED"},{"outputCode",code},{"expected",self.requestedOutputStop.load()}});
   if(code)event("engine-error",{{"message","Replay buffer stopped with code "+std::to_string(code)}});
  }
  obs_scene_t *scene(const json &data){auto name=data.value("sceneName",std::string("Klip"));auto it=scenes.find(name);require(it!=scenes.end(),"Scene not found: "+name);return it->second;}
@@ -115,7 +116,7 @@ class Engine{
  }
  void stopOutput(){
   if(!replay||!obs_output_active(replay))return;
-  obs_output_stop(replay);
+  requestedOutputStop=true;ember_replay::Output::from(replay).markIntentionalStop();obs_output_stop(replay);
   auto waitStopped=[&](auto duration){auto until=std::chrono::steady_clock::now()+duration;std::unique_lock<std::mutex> lock(stopMutex);while(obs_output_active(replay)&&std::chrono::steady_clock::now()<until)stopCondition.wait_for(lock,20ms);return !obs_output_active(replay);};
   if(!waitStopped(8s)){obs_output_force_stop(replay);require(waitStopped(3s),"Replay buffer stop timed out");}
  }
@@ -149,6 +150,7 @@ public:
   if(type=="Initialize"){initialize(data);return{{"version",obs_get_version_string()},{"engine","Klip.Capture"}};}
   if(type=="Close"){shutdown();return json::object();}
   if(type=="GetDefaultAudioEndpointInfo")return defaultAudioEndpointInfo();
+  if(type=="GetProcessResources")return ember_process_resources::read();
   require(initialized,"Capture engine is not initialized");
   if(type=="ListRecoveryManifests")return ember_replay::Output::listRecoveries(buffer);
   if(type=="RecoverReplay")return ember_replay::Output::recover(data,root/"bin/64bit/obs-ffmpeg-mux.exe");
@@ -232,9 +234,14 @@ public:
   if(type=="SetStudioModeEnabled"){require(!data.value("studioModeEnabled",false),"Studio mode is not available");return json::object();}
   if(type=="SetVideoSettings"){videoSettings(data);return json::object();}
   if(type=="GetVideoSettings"){obs_video_info info{};obs_get_video_info(&info);return{{"baseWidth",info.base_width},{"baseHeight",info.base_height},{"outputWidth",info.output_width},{"outputHeight",info.output_height},{"fpsNumerator",info.fps_num},{"fpsDenominator",info.fps_den}};}
-  if(type=="StartReplayBuffer"){prepareVisibleDisplays();prepareReplay();require(!obs_output_active(replay),"Replay buffer already running");{std::lock_guard<std::mutex> lock(stopMutex);outputStopped=false;}if(!obs_output_start(replay)){std::lock_guard<std::mutex> lock(stopMutex);outputStopped=true;auto outputError=value(obs_output_get_last_error(replay));if(!outputError.empty())throw std::runtime_error(outputError);throw std::runtime_error("Cannot start NVENC replay buffer: "+value(obs_encoder_get_last_error(videoEncoder)));}return json::object();}
+  if(type=="StartReplayBuffer"){requestedOutputStop=false;prepareVisibleDisplays();prepareReplay();require(!obs_output_active(replay),"Replay buffer already running");{std::lock_guard<std::mutex> lock(stopMutex);outputStopped=false;}if(!obs_output_start(replay)){std::lock_guard<std::mutex> lock(stopMutex);outputStopped=true;auto outputError=value(obs_output_get_last_error(replay));if(!outputError.empty())throw std::runtime_error(outputError);throw std::runtime_error("Cannot start NVENC replay buffer: "+value(obs_encoder_get_last_error(videoEncoder)));}return json::object();}
+  if(type=="SealReplayForRecovery"){require(replay!=nullptr,"Replay history is unavailable");return ember_replay::Output::from(replay).sealForRecovery();}
+#ifdef EMBER_CAPTURE_TEST_FAULTS
+  if(type=="TestBlockCommandThread"){std::this_thread::sleep_for(std::chrono::seconds(30));return json::object();}
+  if(type=="TestUnexpectedOutputStop"){require(replay!=nullptr,"No test replay");obs_output_force_stop(replay);return json::object();}
+#endif
   if(type=="StopReplayBuffer"){stopOutput();return json::object();}
-  if(type=="GetReplayBufferStatus"||type=="GetCaptureHealth")return replay?ember_replay::Output::from(replay).status():json{{"outputActive",false}};
+  if(type=="GetReplayBufferStatus"||type=="GetCaptureHealth"){auto result=replay?ember_replay::Output::from(replay).status():json{{"outputActive",false}};if(type=="GetCaptureHealth")result["processResources"]=ember_process_resources::read();return result;}
   if(type=="GetReplayEncodingSettings"){
    prepareReplay();auto settings=obs_encoder_get_settings(videoEncoder);auto effective=json::parse(obs_data_get_json(settings));obs_data_release(settings);
    auto outputSettings=obs_output_get_settings(replay);auto limitMiB=obs_data_get_double(outputSettings,"max_size_mb");obs_data_release(outputSettings);

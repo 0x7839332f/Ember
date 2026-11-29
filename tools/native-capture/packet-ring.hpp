@@ -56,13 +56,25 @@ public:
  std::vector<Record> records;
  int64_t startNs;
  Segment(Storage mode,std::shared_ptr<Ledger> count,std::shared_ptr<Session> owner,uint64_t sequence,int64_t start):storage(mode),ledger(std::move(count)),session(std::move(owner)),startNs(start){
-  if(storage==Storage::Disk){file=session->folder/(std::to_wstring(sequence)+L".packets");handle=CreateFileW(file.c_str(),GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,CREATE_NEW,FILE_ATTRIBUTE_TEMPORARY,nullptr);if(handle==INVALID_HANDLE_VALUE)throw std::runtime_error("Cannot create replay journal file");}
+  file=session->folder/(std::to_wstring(sequence)+L".packets");
+  if(storage==Storage::Disk){handle=CreateFileW(file.c_str(),GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,CREATE_NEW,FILE_ATTRIBUTE_TEMPORARY,nullptr);if(handle==INVALID_HANDLE_VALUE)throw std::runtime_error("Cannot create replay journal file");}
  }
  ~Segment(){if(handle!=INVALID_HANDLE_VALUE){CloseHandle(handle);if(!preserved){std::error_code ignored;std::filesystem::remove(file,ignored);}}ledger->bytes.fetch_sub(bytes);}
  Segment(const Segment&)=delete;
  const std::filesystem::path &path()const{return file;}
  uint64_t size()const{std::lock_guard<std::mutex> lock(io);return bytes;}
- void preserveDiskFile(){std::lock_guard<std::mutex> lock(io);if(storage!=Storage::Disk)throw std::runtime_error("RAM replay cannot be retained without free disk space");if(flushedBytes!=bytes){if(!FlushFileBuffers(handle))throw std::runtime_error("Cannot flush retained replay data for recovery");flushedBytes=bytes;}if(!preserved)session->retain();++preserved;}
+ void preserveDiskFile(){
+  std::lock_guard<std::mutex> lock(io);
+  if(storage==Storage::Ram&&flushedBytes!=bytes){
+   std::error_code error;auto space=std::filesystem::space(session->folder,error);if(error||space.available<bytes-flushedBytes+64*1048576ULL)throw std::runtime_error("Insufficient disk space for RAM replay recovery; keep the capture session open");
+   if(handle==INVALID_HANDLE_VALUE){handle=CreateFileW(file.c_str(),GENERIC_READ|GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,nullptr,CREATE_NEW,FILE_ATTRIBUTE_TEMPORARY,nullptr);if(handle==INVALID_HANDLE_VALUE)throw std::runtime_error("Cannot mirror RAM replay for recovery");}
+   // Completed GOPs are written once by the background checkpoint thread.
+   // A sealed/stalled current GOP may subsequently acquire a final tail.
+   LARGE_INTEGER at{};at.QuadPart=flushedBytes;if(!SetFilePointerEx(handle,at,nullptr,FILE_BEGIN))throw std::runtime_error("Cannot seek RAM replay recovery mirror");
+   for(size_t i=0;i<records.size();++i)if(records[i].offset>=flushedBytes){DWORD written=0;const auto &packet=memory[i];if(!WriteFile(handle,packet.data(),(DWORD)packet.size(),&written,nullptr)||written!=packet.size())throw std::runtime_error("Cannot write RAM replay recovery mirror");}
+  }
+  if(flushedBytes!=bytes){if(!FlushFileBuffers(handle))throw std::runtime_error("Cannot flush retained replay data for recovery");flushedBytes=bytes;}if(!preserved)session->retain();++preserved;
+ }
  void releaseDiskFilePreservation(){std::lock_guard<std::mutex> lock(io);if(preserved&&!--preserved)session->release();}
  std::vector<Record> copyRecords()const{std::lock_guard<std::mutex> lock(io);return records;}
  void append(const PacketInfo &info,const uint8_t *data,uint32_t size){
@@ -107,7 +119,7 @@ class Ring {
   while(segments.size()>1&&segments[1]->startNs<=cutoff){auto &old=segments.front();retained-=old->size();packetCount-=old->records.size();segments.pop_front();}
  }
 public:
- Ring(Storage mode,const std::filesystem::path &root,int64_t duration,uint64_t limit,uint64_t reserve):storage(mode),directory(root),durationNs(duration),maxBytes(limit),minFreeBytes(reserve){if(duration<=0||duration>300000000000LL||!limit)throw std::runtime_error("Invalid replay history limit");std::filesystem::create_directories(root);if(mode==Storage::Disk)session=std::make_shared<Session>(root);}
+ Ring(Storage mode,const std::filesystem::path &root,int64_t duration,uint64_t limit,uint64_t reserve):storage(mode),directory(root),durationNs(duration),maxBytes(limit),minFreeBytes(reserve){if(duration<=0||duration>300000000000LL||!limit)throw std::runtime_error("Invalid replay history limit");std::filesystem::create_directories(root);session=std::make_shared<Session>(root);}
  void append(const PacketInfo &info,const uint8_t *data,size_t count){
   std::lock_guard<std::mutex> lock(mutex);
   if(!count)return;

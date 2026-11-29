@@ -3,6 +3,16 @@ const {OBS}=require('../../src/obs'),{saveReplay}=require('../../src/replay-save
 const runtime=path.resolve(process.env.EMBER_NATIVE_RUNTIME||path.join(__dirname,'../build-deps/durable-recovery/runtime')),wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const run=(name,args)=>new Promise((resolve,reject)=>execFile(path.resolve(__dirname,'../'+name+'.exe'),args,{windowsHide:true,timeout:30000,maxBuffer:4*1024*1024},(error,stdout,stderr)=>error?reject(Error(error.message+'\n'+stderr)):resolve(stdout)));
 const probe=async file=>JSON.parse(await run('ffprobe',['-v','error','-show_streams','-show_format','-of','json',file]));
+
+test('RAM history has an incremental checkpoint and sealing preserves the exact encoded end across owner termination',{skip:process.platform!=='win32'||process.env.EMBER_NATIVE_REPLAY_TEST!=='1',timeout:60000},async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'ember-ram-seal-')),obs=new OBS(runtime),config={resolution:'640x480',fps:'60',storage:'ram',duration:3,qualityMode:'bitrate',videoBitrate:30};
+ try{
+  await obs.launch(config,root);await obs.call('CreateScene',{sceneName:'Synthetic RAM recovery'});await obs.call('SetCurrentProgramScene',{sceneName:'Synthetic RAM recovery'});await obs.call('StartReplayBuffer');await wait(4600);
+  const h=await obs.call('GetCaptureHealth');assert(Number.isFinite(h.lastCheckpointAgeMs)&&h.lastCheckpointAgeMs<3500);assert.equal(h.storage,'ram');
+  const sealed=await obs.call('SealReplayForRecovery');assert(sealed.manifest);const manifest=JSON.parse(await fs.readFile(sealed.manifest,'utf8'));assert.equal(manifest.snapshot.replayEndMonotonicNs,sealed.replayEndMonotonicNs);assert.equal((await obs.call('GetCaptureHealth')).journalAcceptingPackets,false);
+  const old=obs.process,exit=new Promise(resolve=>old.once('exit',resolve));old.kill();await exit;await obs.launch(config,root);const recovered=await obs.call('RecoverReplay',{manifest:sealed.manifest},25000);assert.equal(recovered.replayEndMonotonicNs,sealed.replayEndMonotonicNs);await run('ffmpeg',['-v','error','-xerror','-i',recovered.savedReplayPath,'-map','0:v:0','-map','0:a','-f','null','-']);const media=await probe(recovered.savedReplayPath);assert.equal(media.streams.filter(s=>s.codec_type==='audio').length,6);await obs.call('CompleteRecovery',{manifest:sealed.manifest});
+ }finally{await obs.close();await fs.rm(root,{recursive:true,force:true});}
+});
 test('ordinary disk capture survives kill/relaunch, failed publication, repeated recovery and verified library completion',{skip:process.platform!=='win32'||process.env.EMBER_NATIVE_REPLAY_TEST!=='1',timeout:60000},async()=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'ember-periodic-native-')),obs=new OBS(runtime),config={resolution:'640x480',fps:'60',storage:'disk',duration:3};
  try{
@@ -16,7 +26,7 @@ test('ordinary disk capture survives kill/relaunch, failed publication, repeated
   const snapshotFolder=path.join(root,'audio-snapshots','recovered'),jobs=[];const capture={dynamicAudio:true,audioSnapshotRoot:path.join(root,'audio-snapshots'),bufferDir:root,config,lastGame:'Synthetic',audio:[],save:async()=>recovered.savedReplayPath,snapshotAudio:async()=>obs.call('SnapshotRecoveryAudio',{manifest,folder:snapshotFolder}),completeRecovery:async()=>obs.call('CompleteRecovery',{manifest})};
   await assert.rejects(saveReplay({capture,folder:path.join(root,'library'),run,probe:async file=>file===recovered.savedReplayPath?probe(file):{streams:[],format:{}},defer:job=>jobs.push(job)}),/Video/);assert.equal(jobs.length,0);await fs.access(manifest);
   const retryChild=obs.process,retryExited=new Promise(resolve=>retryChild.once('exit',resolve));retryChild.kill();await retryExited;await obs.launch(config,root);assert.equal((await obs.call('ListRecoveryManifests')).manifests.length,1);await obs.call('RecoverReplay',{manifest},25000);
-  const published=await saveReplay({capture,folder:path.join(root,'library'),run,probe,defer:job=>jobs.push(job)});await fs.access(published.item.file);await fs.access(manifest);assert.equal(published.media.streams.filter(s=>s.codec_type==='audio').length,2);await jobs[0]();await assert.rejects(fs.access(manifest),{code:'ENOENT'});assert.equal((await obs.call('ListRecoveryManifests')).manifests.length,0);
+  const published=await saveReplay({capture,folder:path.join(root,'library'),run,probe,defer:job=>jobs.push(job)});await fs.access(published.item.file);await fs.access(manifest);assert.equal(published.media.streams.filter(s=>s.codec_type==='audio').length,1);await jobs[0]();await assert.rejects(fs.access(manifest),{code:'ENOENT'});assert.equal((await obs.call('ListRecoveryManifests')).manifests.length,0);
   await obs.call('CreateScene',{sceneName:'Normal stop'});await obs.call('SetCurrentProgramScene',{sceneName:'Normal stop'});await obs.call('StartReplayBuffer');await wait(2500);await obs.call('StopReplayBuffer');await obs.close();assert(!(await fs.readdir(root)).some(name=>/^Ember-Recovery-.*\.json$/.test(name)));
  }finally{await obs.close();await fs.rm(root,{recursive:true,force:true});}
 });
