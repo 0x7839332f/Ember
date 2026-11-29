@@ -26,5 +26,5 @@ test('Steam discovery reads additional libraries and Unicode manifests without s
  await fs.writeFile(path.join(root,'steamapps','libraryfolders.vdf'),'"libraryfolders" { "0" { "path" "'+other.replaceAll('\\','\\\\')+'" } }');
  await fs.writeFile(path.join(other,'steamapps','appmanifest_42.acf'),'"AppState" { "appid" "42" "name" "Türkçe Oyun" "installdir" "Türkçe Oyun" }');
  await fs.writeFile(path.join(other,'steamapps','appmanifest_43.acf'),'"AppState" { "appid" "43" "name" "Bad" "installdir" "../Escape" }');
- const games=await discoverSteamGames([root]);assert.equal(games.length,1);assert.equal(games[0].name,'Türkçe Oyun');assert.equal(games[0].root,path.join(other,'steamapps','common','Türkçe Oyun'));
+ const games=await discoverSteamGames([root]);assert.equal(games.length,1);assert.equal(games[0].name,'Türkçe Oyun');assert.equal(games[0].root,path.join(await fs.realpath(other),'steamapps','common','Türkçe Oyun'));
 });

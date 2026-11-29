@@ -2,7 +2,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('n
 const integer=value=>typeof value==='string'&&/^\d{1,24}$/.test(value);
 const inside=(root,file)=>{const relative=path.relative(root,file);return relative&&!relative.startsWith('..'+path.sep)&&relative!=='..'&&!path.isAbsolute(relative);};
 async function readEngineCheckpoint(file,owner,{allowUnsealed=false}={}){
- const root=await fs.realpath(owner.bufferDir),resolved=path.resolve(file),stat=await fs.lstat(resolved);
+ const root=await fs.realpath(owner.bufferDir),requested=path.resolve(file),stat=await fs.lstat(requested),resolved=await fs.realpath(requested);
  if(!inside(root,resolved)||stat.isSymbolicLink()||!stat.isFile()||stat.size>128*1048576||!/^Ember-Recovery-\d+-\d+-\d+\.json$/.test(path.basename(resolved)))throw Error('Recovery checkpoint is outside the buffer.');
  const data=JSON.parse(await fs.readFile(resolved,'utf8')),s=data.snapshot;
  if(data.version!==2||!s||s.periodic!==true||s.ownerProcessId!==owner.processId||!integer(s.ownerProcessCreatedAt)||owner.processCreatedAt&&s.ownerProcessCreatedAt!==owner.processCreatedAt)throw Error('Recovery checkpoint owner does not match this engine.');

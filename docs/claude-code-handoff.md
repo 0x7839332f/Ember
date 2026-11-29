@@ -22,7 +22,9 @@ Sesler yalnız dört uygulamayla sınırlanmıyor: kullanılabilir uygulama kayn
 
 Kullanıcının ayrı bir video editörü var. Ember'daki “Yeni Projeye Aktar” gönderici akışı `kurgu-project-import` v1 JSON sözleşmesini kullanır. Ember doğrudan `.tuckproj` yazmaz. Editör EXE yolu ayarlanabilir; `--import-project <json>` argümanları shell birleştirilmeden geçirilir. Aynı requestId tekrarında idempotency, içerik değişiminde yeni kimlik, atomik istek dosyası ve yanındaki `.result.json` sonucu esastır. Süreç kapanması başarı sayılmaz; PROJECT_EXISTS ad değiştirme ister, seçimler korunur. Kopyalama varsayılan kapalı ve isteğe bağlı; proje adı düzenlenebilir. Editör medyayı yalnız havuza aktarır, timeline boş kalır. Alıcı başka çalışmada geliştirildiği için gerçek uçtan uca durumunu koddaki sözleşme ve güncel editör üzerinden doğrula.
 
-## 0.8.10 İçin Yapılan Son Değişiklikler
+## 0.8.11 İçin Yapılan Son Değişiklikler
+
+İlk 0.8.10 yayını CI kontrolünde durdu ve dağıtılmadı. CI, Windows kısa (8.3) ve uzun yol farkından kaynaklanan kurtarma doğrulama hatasını ortaya çıkardı. 0.8.11, manifest ve tampon kökünü aynı gerçek yol biçimine çevirir; kök dışına çıkma, sembolik link, sahip kimliği ve kuyruk kapsamı denetimleri korunur. Steam keşfi testi de tam yol biçimine göre doğrulanır.
 
 1. `src/obs.js`: beklenmedik `outputActive:false`, sıfır çıkış koduyla gelse bile hata olarak ayrılır. RAM sahibi süreç korunmadan kapatılmaz. İstenen normal durdurmalar hata tetiklemez. Sahip sürece özel terminate/deadline akışı vardır.
 2. `src/engine-recovery.js`: başlangıç/uyku dönüşü toleranslı liveness; yaklaşık 8 saniye eski video veya sağlık verisi tek hata olarak kilitlenir. Koruma → eski sahibi kapatma → doğrulanmış klibi yayınlama → aynı ayarlarla tampon başlatma sırası kullanılır. Kaydetme/güncelleme/kapanış erteler; başarısız aşama yeniden denenebilir. Beş dakikada üç yeniden başlatma sınırı vardır.
@@ -61,4 +63,6 @@ Güncellemeler açılışta, açıkken 15 dakikada bir ve Ayarlar'dan elle denet
 
 Yayın sonrası eski istemciyle `node tests/verify-published-update.js <eski resources/app> <yeni sürüm> --download` kullan; sürüm algısı, Ed25519 imza, ZIP boyutu ve SHA256 doğrulamasını görmeden “uygulama içinden hazır” deme. Kullanıcının çalışan uygulamasına izinsiz güncelleme uygulamak bu doğrulamanın parçası değildir.
 
-0.8.10'un gerçek yayın durumunu `git log`, `git status`, GitHub Release varlıkları ve Actions sonucundan yeniden doğrula; bu belgeyi tek başına yayın kanıtı kabul etme.
+0.8.11'un gerçek yayın durumunu `git log`, `git status`, GitHub Release varlıkları ve Actions sonucundan yeniden doğrula; bu belgeyi tek başına yayın kanıtı kabul etme.
+
+Yerelde kullanılan `dist/ember-win32-x64` daha önce 0.8.9 paketine uygulanmış yerel düzeltmeler içerebilir. Kaynak ağacının sürümü ile çalışan uygulamanın sürümünü ayrı doğrula. Yayın görevi mevcut kullanıcı tamponunu kesip bu paketin üstüne yeniden kurulum yapmayı gerektirmez; normal uygulama içi güncelleme akışı kullanılabilir.
