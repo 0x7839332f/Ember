@@ -189,7 +189,7 @@ class UpdateInstaller {
    phase=MakeLabel(TextFor("Güncelleme hazırlanıyor…","Preparing the update…"),176,24,Font,Muted);
    meter=new ProgressMeter{Location=new Point(56,222),Size=new Size(208,6),BackColor=Color.Transparent};
    percent=MakeLabel("",236,22,Font,Foreground);
-   versionLabel=MakeLabel(String.IsNullOrWhiteSpace(version)?"":"Ember v"+version,286,20,new Font("Segoe UI",8),Color.FromArgb(140,128,138));
+   versionLabel=MakeLabel(String.IsNullOrWhiteSpace(version)?"":"v"+version,286,20,new Font("Segoe UI",8),Color.FromArgb(140,128,138));
    details=new TextBox{Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,ScrollBars=ScrollBars.None,WordWrap=true,BackColor=Color.FromArgb(24,21,27),Location=new Point(24,211),Size=new Size(272,60),ForeColor=Muted,Visible=false,TabIndex=2,TextAlign=HorizontalAlignment.Center};
    close=MakeButton(TextFor("Kapat","Close"),168);close.Click+=delegate{Close();};
    open=MakeButton(TextFor("Ember’ı Aç","Open Ember"),32);open.BackColor=Color.FromArgb(255,160,54);open.ForeColor=Color.FromArgb(36,24,0);open.FlatAppearance.BorderColor=Color.FromArgb(255,180,80);open.FlatAppearance.MouseOverBackColor=Color.FromArgb(255,182,82);open.Font=new Font("Segoe UI Semibold",9);
