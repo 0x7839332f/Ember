@@ -147,7 +147,7 @@
 
   function render(){renderSummary();renderSize();shortcutTitle.textContent=t('Klavye Kısayolları','Keyboard Shortcuts');shortcutText.textContent=t('Kliplerde ok tuşlarıyla gezinebilirsin. Listeyi her yerden ? ile aç.','Use arrow keys to move between clips. Press ? anywhere to open the list.');shortcutButton.textContent=t('Kısayolları Göster','Show Shortcuts');decorateLibrary();if(dialog.open)openShortcuts();}
   render();
-  return{render,toastFor,sync,openShortcuts,isFresh:id=>fresh.has(id)};
+  return{render,toastFor,sync,openShortcuts,isFresh:id=>fresh.has(id),freshCount:()=>{sync();return fresh.size;}};
  }
  global.EmberUIPolish={attach,FRESH_MS};
 })(typeof window!=='undefined'?window:globalThis);
