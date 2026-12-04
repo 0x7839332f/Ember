@@ -15,7 +15,7 @@ const bridge=language=>`(()=>{const now=Date.now();const games=['Team Fortress 2
 
 async function run(t,language,inspect,width=1280,height=800){
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ember-ui-refresh-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
- for(const f of ['i18n.js','lucide.js','icon.png'])await fs.copyFile(path.join(src,f),path.join(dir,f));
+ for(const f of ['i18n.js','lucide.js','logo.js','icon.png'])await fs.copyFile(path.join(src,f),path.join(dir,f));
  let html=await fs.readFile(path.join(src,'index.html'),'utf8');html=html.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/,'').replace('<head>','<head><script>'+bridge(language)+'</script>');
  await fs.writeFile(path.join(dir,'index.html'),html);const resultFile=path.join(dir,'out.json'),script=path.join(dir,'electron.js');
  await fs.writeFile(script,`const {app,BrowserWindow}=require('electron'),fs=require('node:fs');app.setPath('userData',${JSON.stringify(path.join(dir,'profile'))});app.disableHardwareAcceleration();app.whenReady().then(async()=>{let w;try{w=new BrowserWindow({show:false,width:${width},height:${height},useContentSize:true,webPreferences:{offscreen:true,sandbox:true,contextIsolation:false}});await w.loadFile(${JSON.stringify(path.join(dir,'index.html'))});fs.writeFileSync(${JSON.stringify(resultFile)},JSON.stringify(await w.webContents.executeJavaScript(${JSON.stringify(inspect)},true)));}catch(e){fs.writeFileSync(${JSON.stringify(resultFile)},JSON.stringify({error:e.stack}));}finally{w?.destroy();app.quit();}});`);
@@ -59,4 +59,26 @@ test('refreshed layout stays translatable and fits the minimum window',async t=>
  const out=await run(t,'en',`(async()=>{${settle}await wait(100);return{save:$('sk-save-label').textContent,stats:$('sk-library-stats').textContent,featured:$('sk-featured')?.querySelector('.sk-eyebrow')?.textContent,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth,capsuleRight:$('sk-capsule').getBoundingClientRect().right,actionsLeft:$('sk-top-actions').getBoundingClientRect().left};})()`,850,650);
  assert.notEqual(out.save,'Klip al');assert.match(out.save,/Clip/i);assert.match(out.stats,/clips? · /);assert.match(out.featured,/Latest clip/);
  assert.equal(out.overflow,false);assert(out.capsuleRight<=out.actionsLeft+1,'capsule never overlaps the save button');
+});
+
+test('settings are grouped into categories by their controls, searchable and reachable by shortcut',async t=>{
+ const out=await run(t,'tr',`(async()=>{${settle}
+  document.dispatchEvent(new KeyboardEvent('keydown',{key:',',ctrlKey:true,bubbles:true}));await until(()=>!$('sk-page-settings').hidden);await wait(120);
+  const paneOf=sel=>document.querySelector('#sk-page-settings '+sel)?.closest('.sk-set-pane')?.id;
+  const o={settingsOpen:!$('sk-page-settings').hidden,
+   placement:{mode:paneOf('[data-setting=mode]'),display:paneOf('#sk-display-settings'),resolution:paneOf('[data-setting=resolution]'),hotkey:paneOf('#sk-hotkey'),shortcuts:paneOf('#sk-open-shortcuts'),language:paneOf('[data-setting=language]'),health:paneOf('#sk-health-enabled'),update:paneOf('.sk-update-card'),audio:paneOf('[data-setting=autoAudio]'),recovery:paneOf('#sk-recovery-panel')},
+   oldTabsHidden:getComputedStyle(document.querySelector('#sk-page-settings [role=tablist]:not(.sk-set-nav)')).display==='none',
+   categories:[...document.querySelectorAll('.sk-set-nav button:not([hidden]) span')].map(s=>s.textContent)};
+  $('sk-set-tab-quality').click();o.qualityVisible=!$('sk-set-pane-quality').hidden&&$('sk-set-pane-record').hidden;
+  $('sk-settings-updates-tab').click();await wait(30);o.legacyTabMapsToUpdates=!$('sk-set-pane-updates').hidden;
+  const q=document.querySelector('.sk-set-search input');q.value='FPS';q.dispatchEvent(new Event('input'));o.searchQuality=!$('sk-set-pane-quality').hidden;o.searchHidesUpdates=$('sk-set-pane-updates').hidden;
+  q.value='zzzz-yok';q.dispatchEvent(new Event('input'));o.empty=document.querySelector('.sk-set-empty')?.textContent;
+  const rail=document.querySelector('.sk-sidebar'),top=document.querySelector('.sk-topbar');o.railFromTop=rail.getBoundingClientRect().top<=1;o.topbarRightOfRail=top.getBoundingClientRect().left>=rail.getBoundingClientRect().right-1;
+  o.logoIsButton=!!document.querySelector('.sk-rail-logo button,.sk-rail-logo[role=button]');o.settingsBelowTrash=$('sk-tab-settings').getBoundingClientRect().top-$('sk-tab-trash').getBoundingClientRect().bottom<40;
+  return o;})()`);
+ assert.equal(out.settingsOpen,true);assert.equal(out.oldTabsHidden,true);
+ assert.deepEqual(out.placement,{mode:'sk-set-pane-record',display:'sk-set-pane-record',resolution:'sk-set-pane-quality',hotkey:'sk-set-pane-keys',shortcuts:'sk-set-pane-keys',language:'sk-set-pane-general',health:'sk-set-pane-status',update:'sk-set-pane-updates',audio:'sk-set-pane-audio',recovery:'sk-set-pane-record'});
+ assert.deepEqual(out.categories,['Kayıt','Kalite','Ses','Kısayollar ve Bildirim','Genel','Durum','Güncellemeler']);
+ assert.equal(out.qualityVisible,true);assert.equal(out.legacyTabMapsToUpdates,true);assert.equal(out.searchQuality,true);assert.equal(out.searchHidesUpdates,true);assert.match(out.empty,/Eşleşen ayar/);
+ assert.equal(out.railFromTop,true);assert.equal(out.topbarRightOfRail,true);assert.equal(out.logoIsButton,false);assert.equal(out.settingsBelowTrash,true);
 });

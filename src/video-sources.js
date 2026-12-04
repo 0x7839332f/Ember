@@ -1,4 +1,9 @@
 // All sources share the existing scene/encoder. Switching never changes output settings.
+// The game hook is the lightest path (no DWM capture session). Injection into an
+// exclusive-fullscreen game can take several seconds, so non-Quake targets keep the
+// hook trying while Windows capture covers the gap, and periodically retry the hook
+// after falling back instead of staying on Windows capture for the whole session.
+const HOOK_GRACE_MS=15000,HOOK_RETRY_EVERY_MS=60000,HOOK_RETRY_WINDOW_MS=15000;
 class VideoSources {
  constructor(obs,{config,ensureInput,now=Date.now,onChange=()=>{},onWarning=()=>{}}){
   this.obs=obs;this.config=config;this.ensureInput=ensureInput;this.now=now;
@@ -7,6 +12,7 @@ class VideoSources {
   this.stopped=false;this.failedSince=null;this.probing=false;this.windowUnavailable=false;this.hadGameImage=false;
   this.health=new Map();this.gameResets=0;this.windowAttempts=0;this.windowRetryAt=0;this.resumeUntil=0;
   this.quake=false;this.resumeFrameAfter=null;this.warnedUnavailable=false;
+  this.gameRetryUntil=0;this.nextGameRetryAt=0;this.hookAttempts=0;this.fallbackReason='';this.lastHookAt=0;
  }
  enqueue(fn){const result=this.serial.then(()=>this.stopped?undefined:fn());this.serial=result.catch(()=>{});return result;}
  setDisplay(display){return this.enqueue(async()=>{
@@ -27,7 +33,7 @@ class VideoSources {
   if(this.pendingTarget){await this.setEnabled(this.gameId,false);await this.setEnabled(this.windowId,false);return;}
   if(this.method==='window'){
    await this.setEnabled(this.windowId,this.wanted);
-   await this.setEnabled(this.gameId,false);
+   await this.setEnabled(this.gameId,this.wanted&&!this.quake&&this.gameRetryUntil>this.now());
   }else{
    await this.setEnabled(this.gameId,this.wanted);
    await this.setEnabled(this.windowId,this.wanted&&this.probing);
@@ -58,6 +64,7 @@ class VideoSources {
    // Shared memory avoids that interop path; other games keep texture capture.
    this.quake=/^quakelive(?:_steam)?\.exe$/i.test(selector.split(':').at(-1));
    this.resumeFrameAfter=null;this.warnedUnavailable=false;
+   this.gameRetryUntil=0;this.nextGameRetryAt=0;this.hookAttempts=0;this.fallbackReason='';
    // Keep Steam's overlay out of the game feed when the hook supports it.
    // WGC/display fallback cannot promise exclusion of already composited pixels.
    await this.obs.call('SetInputSettings',{inputName:'Klip Oyun',inputSettings:{capture_mode:'window',window:selector,priority:2,sli_compatibility:this.quake||captureMethod==='game',capture_overlays:false},overlay:true});
@@ -143,11 +150,32 @@ class VideoSources {
   this.warnedUnavailable=true;
   this.onWarning('Quake Live görüntüsü alınamıyor. Yakalama yeniden deneniyor.');
  }
+ describeHook(health){
+  if(!health)return 'no-health';if(health.suspended)return 'suspended';
+  if(health.hookStatusAvailable&&!health.hooked)return 'not-hooked';
+  if(!(health.sourceWidth>0&&health.sourceHeight>0))return 'no-frames';
+  return 'not-ready';
+ }
+ async retryGameHook(){
+  const now=this.now();
+  if(this.gameRetryUntil){
+   if(await this.ready(this.gameId)){
+    this.method='game';this.probing=false;this.gameRetryUntil=0;this.hadGameImage=true;this.failedSince=null;this.lastHookAt=this.now();this.fallbackReason='';
+    await this.setEnabled(this.windowId,false);await this.visibility();this.onChange({method:'game',target:this.target});return true;
+   }
+   if(now>=this.gameRetryUntil){this.gameRetryUntil=0;this.nextGameRetryAt=now+HOOK_RETRY_EVERY_MS;this.fallbackReason=this.describeHook(this.health.get(this.gameId));await this.visibility();}
+   return false;
+  }
+  if(this.wanted&&now>=this.nextGameRetryAt){this.hookAttempts++;this.gameRetryUntil=now+HOOK_RETRY_WINDOW_MS;await this.visibility();}
+  return false;
+ }
+ diagnostics(){return{method:this.method,hookAttempts:this.hookAttempts,fallbackReason:this.fallbackReason,retrying:this.gameRetryUntil>this.now(),game:pick(this.health.get(this.gameId)),window:pick(this.health.get(this.windowId))};}
  check(){
   if(this.checking)return this.checking;
   const work=this.enqueue(async()=>{
    if(!this.wanted)return false;
    if(this.pendingTarget)await this.bindTarget(this.pendingTarget);
+   if(this.method==='window'&&!this.quake&&this.target&&await this.retryGameHook())return !this.stopped;
    if(this.method==='window'){
     if(await this.ready(this.windowId)){
      this.resumeFrameAfter=null;this.warnedUnavailable=false;
@@ -167,7 +195,11 @@ class VideoSources {
    if(this.stopped)return false;
    if(this.health.get(this.gameId)?.suspended||this.now()<this.resumeUntil)return false;
    if(this.failedSince==null)this.failedSince=this.now();
-   if(!this.hadGameImage&&this.now()-this.failedSince<2500||!this.target)return false;
+   if(!this.quake&&!this.hadGameImage&&this.target&&!this.probing){
+    // Cover the hook warm-up with Windows capture; the hook stays enabled on top.
+    try{await this.prepareWindow();}catch(error){this.onWarning('Windows pencere yakalama açılamadı: '+error.message);}
+   }
+   if(!this.hadGameImage&&this.now()-this.failedSince<(this.quake?2500:HOOK_GRACE_MS)||!this.target)return false;
    if(!this.gameResets){
     this.gameResets++;this.hadGameImage=false;this.failedSince=this.now();
     try{await this.recreate('game');return false;}catch(error){this.onWarning('Oyun yakalama yeniden açılamadı: '+error.message);}
@@ -181,11 +213,13 @@ class VideoSources {
     return false;
    }
    if(this.stopped)return false;
-   this.method='window';this.probing=false;this.resumeFrameAfter=null;this.warnedUnavailable=false;await this.visibility();
-   this.onChange({method:'window',target:this.target});return true;
+   this.method='window';this.probing=false;this.resumeFrameAfter=null;this.warnedUnavailable=false;
+   this.fallbackReason=this.describeHook(this.health.get(this.gameId));this.nextGameRetryAt=this.now()+HOOK_RETRY_EVERY_MS;this.gameRetryUntil=0;await this.visibility();
+   this.onChange({method:'window',target:this.target,reason:this.fallbackReason});return true;
   });
   this.checking=work;work.then(()=>{this.checking=null;},()=>{this.checking=null;});return work;
  }
  async stop(){this.stopped=true;await this.serial;await this.setEnabled(this.gameId,false);await this.setEnabled(this.windowId,false);}
 }
-module.exports={VideoSources};
+function pick(h){return h?{hookStatusAvailable:!!h.hookStatusAvailable,hooked:!!h.hooked,suspended:!!h.suspended,width:Number(h.sourceWidth)||0,height:Number(h.sourceHeight)||0}:null;}
+module.exports={VideoSources,HOOK_GRACE_MS,HOOK_RETRY_EVERY_MS,HOOK_RETRY_WINDOW_MS};

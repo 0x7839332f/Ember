@@ -32,12 +32,12 @@
   const style=doc.createElement('style');style.textContent=`
   #sunset-klip-organized.sk-refresh{grid-template-rows:56px 0 minmax(0,1fr) 30px!important;--sk-r:12px;--sk-grad:linear-gradient(135deg,#ffb32e,#ff873d)}
   #sunset-klip-organized.sk-refresh>.sk-dock{display:none!important}
-  #sunset-klip-organized.sk-refresh .sk-topbar{grid-column:1/-1;grid-row:1;gap:12px!important;padding:0 0 0 18px!important;background:#141217}
+  #sunset-klip-organized.sk-refresh .sk-topbar{grid-column:2!important;grid-row:1;gap:12px!important;padding:0 0 0 16px!important;background:#141217}
   #sunset-klip-organized.sk-refresh .sk-brand{font-size:21px!important}
   #sunset-klip-organized.sk-refresh .sk-brand svg{display:none}
   #sunset-klip-organized.sk-refresh{--sk-toast-top:72px}
   #sunset-klip-organized.sk-refresh .sk-toast{top:72px!important;border-radius:10px;box-shadow:0 14px 40px #000a}
-  #sunset-klip-organized.sk-refresh .sk-sidebar{grid-row:2/-1;background:#141217}
+  #sunset-klip-organized.sk-refresh .sk-sidebar{grid-column:1!important;grid-row:1/-1!important;background:#141217}
   #sunset-klip-organized.sk-refresh .sk-main{grid-row:3}
   #sk-capsule{display:flex;align-items:center;height:38px;min-width:0;border:1px solid #3a343f;border-radius:11px;background:var(--sk-panel);-webkit-app-region:no-drag;overflow:hidden;flex:0 1 auto}
   #sk-capsule>*{display:flex;align-items:center;gap:8px;height:100%;padding:0 12px;border-right:1px solid var(--sk-line);font-size:12.5px;white-space:nowrap;min-width:0}
@@ -58,11 +58,11 @@
   #sunset-klip-organized.sk-refresh #sk-save{height:38px;border-radius:11px;background:var(--sk-grad);border:0;box-shadow:0 6px 22px #ff873d40;font-weight:800}
   #sunset-klip-organized.sk-refresh #sk-buffer-toggle{height:38px;border-radius:11px}
   #sunset-klip-organized.sk-refresh .sk-title-actions{height:100%;display:flex;align-items:center}
-  .sk-rail-logo{width:38px;height:38px;margin:2px auto 12px;border-radius:11px;background:linear-gradient(135deg,#ffb32e,#ff873d);display:grid;place-items:center;color:#241800;box-shadow:0 6px 20px #ff873d33;flex:none}
-  .sk-rail-logo svg{width:18px;height:18px;margin-left:2px}
-  #sunset-klip-organized.sk-refresh .sk-sidebar{display:flex;flex-direction:column;padding-top:12px}
+  .sk-rail-logo{height:56px;flex:none;display:grid;place-items:center;-webkit-app-region:drag;pointer-events:none}
+  .sk-rail-logo svg{width:30px;height:30px}
+  #sunset-klip-organized.sk-refresh #sk-tab-settings{margin-top:0!important}
+  #sunset-klip-organized.sk-refresh .sk-sidebar{display:flex;flex-direction:column;padding-top:0}
   #sunset-klip-organized.sk-refresh .sk-sidebar .sk-nav{flex:1;height:auto;padding-top:0}
-  #sunset-klip-organized.sk-refresh #sk-tab-settings{margin-top:auto}
   #sunset-klip-organized.sk-refresh .sk-sidebar .sk-nav button{border-radius:12px;transition:background .18s ease,color .18s ease}
   #sunset-klip-organized.sk-refresh .sk-sidebar .sk-nav button[aria-selected=true]{background:#ffb32e1a}
   .sk-nav-badge{position:absolute;right:3px;top:3px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#ff873d;color:#241800;font-size:9px;font-weight:900;display:grid;place-items:center;pointer-events:none}
@@ -175,7 +175,7 @@
   if(chip)capsule.append(chip);if(buffer){buffer.querySelector('.sk-buffer-line')?.prepend(ringWrap);capsule.append(buffer);}capsule.append(game);if(summary)capsule.append(summary);
   brand.after(capsule);if(panel)topbar.append(panel);
   const actions=container('div');actions.id='sk-top-actions';const toggle=$('sk-buffer-toggle'),save=$('sk-save');if(toggle)actions.append(toggle);if(save)actions.append(save);titleActions.before(actions);
-  const sidebar=root.querySelector('.sk-sidebar'),logo=make('div','sk-rail-logo');logo.innerHTML=svg(ICON.logo);sidebar.prepend(logo);
+  const sidebar=root.querySelector('.sk-sidebar'),logo=make('div','sk-rail-logo');logo.setAttribute('aria-hidden','true');logo.innerHTML=global.EmberLogo?global.EmberLogo.mark(30):svg(ICON.logo);sidebar.prepend(logo);
   const badge=make('span','sk-nav-badge');badge.hidden=true;$('sk-tab-clips')?.append(badge);
   const bar=container('footer');bar.id='sk-statusbar';bar.setAttribute('aria-label','Depolama ve kayıt durumu');root.append(bar);
   const sb={folder:make('span'),disk:make('span'),clips:make('span'),cache:make('span','sk-sb-cache'),sp:make('span','sp'),ram:make('span'),health:make('span','sk-sb-health')};bar.append(...Object.values(sb));

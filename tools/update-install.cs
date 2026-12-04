@@ -116,6 +116,7 @@ class UpdateInstaller {
   double? progress;
   public ProgressMeter(){
    DoubleBuffered=true;
+   SetStyle(ControlStyles.SupportsTransparentBackColor,true);
    timer=new System.Windows.Forms.Timer{Interval=30};
    timer.Tick+=delegate{Invalidate();};
    VisibleChanged+=delegate{timer.Enabled=Visible&&!progress.HasValue;};
@@ -129,7 +130,7 @@ class UpdateInstaller {
    base.OnPaint(e);
    e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
    float radius=Height/2f,y=radius;
-   using(var track=new Pen(Color.FromArgb(67,53,59),Height-1)){
+   using(var track=new Pen(Color.FromArgb(52,45,56),Height-1)){
     track.StartCap=track.EndCap=LineCap.Round;
     e.Graphics.DrawLine(track,radius,y,Width-radius,y);
    }
@@ -143,7 +144,7 @@ class UpdateInstaller {
     start=(length-segment)*sweep;
     end=start+segment;
    }
-   if(end>start)using(var fill=new Pen(Color.FromArgb(255,173,71),Height-1)){
+   if(end>start)using(var brush=new LinearGradientBrush(new RectangleF(0,0,Math.Max(1,Width),Height),Color.FromArgb(255,201,74),Color.FromArgb(255,107,44),LinearGradientMode.Horizontal))using(var fill=new Pen(brush,Height-1)){
     fill.StartCap=fill.EndCap=LineCap.Round;
     e.Graphics.DrawLine(fill,radius+start,y,radius+end,y);
    }
@@ -153,6 +154,9 @@ class UpdateInstaller {
  sealed class ProgressWindow:Form {
   [DllImport("user32.dll")]static extern bool ShowWindow(IntPtr window,int command);
   [DllImport("user32.dll")]static extern bool ReleaseCapture();
+  [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
+  protected override CreateParams CreateParams{get{var p=base.CreateParams;p.ClassStyle|=0x20000;return p;}}
+  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);try{int round=2;DwmSetWindowAttribute(Handle,33,ref round,4);int dark=1;DwmSetWindowAttribute(Handle,20,ref dark,4);}catch{}}
   [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr window,int message,IntPtr wParam,IntPtr lParam);
   const int WmNcLeftButtonDown=0xA1;
   const int HitCaption=2;
@@ -169,23 +173,26 @@ class UpdateInstaller {
    FormBorderStyle=FormBorderStyle.None;
    AutoScaleDimensions=new SizeF(96,96);
    AutoScaleMode=AutoScaleMode.Dpi;
-   ClientSize=new Size(300,300);
+   ClientSize=new Size(320,320);
+   DoubleBuffered=true;
+   Opacity=0;
    BackColor=Background;
    ForeColor=Foreground;
    Font=new Font("Segoe UI",9);
    StartPosition=FormStartPosition.CenterScreen;
    try{Icon=Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);}catch{}
    using(var asset=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.Logo.png"))
-   using(var image=Image.FromStream(asset)){logo=new Bitmap(image);}
-   var brand=new PictureBox{Image=logo,SizeMode=PictureBoxSizeMode.Zoom,Location=new Point(102,39),Size=new Size(96,96),AccessibleName="Ember"};
-   heading=MakeLabel(TextFor("Ember güncelleniyor","Updating Ember"),145,33,new Font("Segoe UI Semibold",15),Foreground);
-   phase=MakeLabel(TextFor("Güncelleme hazırlanıyor…","Preparing the update…"),182,34,Font,Muted);
-   meter=new ProgressMeter{Location=new Point(62,222),Size=new Size(176,5)};
-   percent=MakeLabel("",233,24,Font,Foreground);
-   versionLabel=MakeLabel(String.IsNullOrWhiteSpace(version)?"":"v"+version,264,21,Font,Muted);
-   details=new TextBox{Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,ScrollBars=ScrollBars.None,WordWrap=true,BackColor=Background,Location=new Point(22,211),Size=new Size(256,50),ForeColor=Muted,Visible=false,TabIndex=2};
-   close=MakeButton(TextFor("Kapat","Close"),162);close.Click+=delegate{Close();};
-   open=MakeButton(TextFor("Ember’ı Aç","Open Ember"),28);
+   // Downscale once with high-quality filtering to the on-screen size (DPI aware); never upscale.
+   using(var image=Image.FromStream(asset)){float dpi;using(var g=CreateGraphics())dpi=g.DpiX;int px=Math.Max(16,Math.Min(image.Width,(int)Math.Round(84*dpi/96f)));logo=new Bitmap(px,px);using(var g=Graphics.FromImage(logo)){g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.PixelOffsetMode=PixelOffsetMode.HighQuality;g.CompositingQuality=CompositingQuality.HighQuality;g.SmoothingMode=SmoothingMode.HighQuality;g.Clear(Color.Transparent);g.DrawImage(image,new Rectangle(0,0,px,px));}}
+   var brand=new PictureBox{Image=logo,SizeMode=PictureBoxSizeMode.Zoom,Location=new Point(118,40),Size=new Size(84,84),AccessibleName="Ember",BackColor=Color.Transparent};
+   heading=MakeLabel(TextFor("Ember güncelleniyor","Updating Ember"),140,34,new Font("Segoe UI Semibold",16),Foreground);
+   phase=MakeLabel(TextFor("Güncelleme hazırlanıyor…","Preparing the update…"),176,24,Font,Muted);
+   meter=new ProgressMeter{Location=new Point(56,222),Size=new Size(208,6),BackColor=Color.Transparent};
+   percent=MakeLabel("",236,22,Font,Foreground);
+   versionLabel=MakeLabel(String.IsNullOrWhiteSpace(version)?"":"Ember v"+version,286,20,new Font("Segoe UI",8),Color.FromArgb(140,128,138));
+   details=new TextBox{Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,ScrollBars=ScrollBars.None,WordWrap=true,BackColor=Color.FromArgb(24,21,27),Location=new Point(24,211),Size=new Size(272,60),ForeColor=Muted,Visible=false,TabIndex=2,TextAlign=HorizontalAlignment.Center};
+   close=MakeButton(TextFor("Kapat","Close"),168);close.Click+=delegate{Close();};
+   open=MakeButton(TextFor("Ember’ı Aç","Open Ember"),32);open.BackColor=Color.FromArgb(255,160,54);open.ForeColor=Color.FromArgb(36,24,0);open.FlatAppearance.BorderColor=Color.FromArgb(255,180,80);open.FlatAppearance.MouseOverBackColor=Color.FromArgb(255,182,82);open.Font=new Font("Segoe UI Semibold",9);
    close.TabIndex=0;
    open.TabIndex=1;
    open.Click+=delegate{if(reopen!=null){Action action=reopen;reopen=null;open.Enabled=false;action();}};
@@ -193,23 +200,26 @@ class UpdateInstaller {
    foreach(var control in new Control[]{this,brand,heading,phase,versionLabel})control.MouseDown+=Drag;
    // A legacy launcher uses SW_HIDE. Its startup flag consumes the first ShowWindow;
    // queue a second native show after WinForms creates the window so progress is visible.
-   Shown+=delegate{BeginInvoke(new Action(delegate{if(!IsDisposed){ShowWindow(Handle,5);Activate();}}));};
+   Shown+=delegate{BeginInvoke(new Action(delegate{if(!IsDisposed){ShowWindow(Handle,5);Activate();}}));var fade=new System.Windows.Forms.Timer{Interval=15};var started=Stopwatch.StartNew();fade.Tick+=delegate{double t=Math.Min(1,started.Elapsed.TotalMilliseconds/220);if(!IsDisposed)Opacity=1-Math.Pow(1-t,3);if(t>=1||IsDisposed){fade.Stop();fade.Dispose();}};fade.Start();};
    FormClosing+=delegate(object sender,FormClosingEventArgs e){if(!terminal)e.Cancel=true;};
   }
   Label MakeLabel(string text,int y,int height,Font font,Color color){
-   return new Label{Text=text,Location=new Point(18,y),Size=new Size(264,height),TextAlign=ContentAlignment.MiddleCenter,Font=font,ForeColor=color};
+   return new Label{Text=text,Location=new Point(18,y),Size=new Size(284,height),TextAlign=ContentAlignment.MiddleCenter,Font=font,ForeColor=color,BackColor=Color.Transparent};
   }
   Button MakeButton(string text,int x){
-   return new Button{Text=text,Location=new Point(x,261),Size=new Size(110,27),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(58,43,50),ForeColor=Foreground,Enabled=false,Visible=false};
+   var b=new Button{Text=text,Location=new Point(x,278),Size=new Size(120,30),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(44,38,49),ForeColor=Foreground,Enabled=false,Visible=false,Cursor=Cursors.Hand};b.FlatAppearance.BorderColor=Color.FromArgb(70,61,76);b.FlatAppearance.MouseOverBackColor=Color.FromArgb(58,50,64);return b;
   }
   void Drag(object sender,MouseEventArgs e){
    if(e.Button!=MouseButtons.Left)return;
    ReleaseCapture();
    SendMessage(Handle,WmNcLeftButtonDown,new IntPtr(HitCaption),IntPtr.Zero);
   }
+  protected override void OnPaintBackground(PaintEventArgs e){using(var brush=new LinearGradientBrush(ClientRectangle,Color.FromArgb(35,30,41),Color.FromArgb(20,17,23),LinearGradientMode.Vertical))e.Graphics.FillRectangle(brush,ClientRectangle);}
   protected override void OnPaint(PaintEventArgs e){
    base.OnPaint(e);
-   using(var border=new Pen(Color.FromArgb(59,45,54)))e.Graphics.DrawRectangle(border,0,0,ClientSize.Width-1,ClientSize.Height-1);
+   var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
+   using(var glow=new GraphicsPath()){float cx=ClientSize.Width/2f,cy=82*ClientSize.Height/320f,r=96*ClientSize.Width/320f;glow.AddEllipse(cx-r,cy-r,2*r,2*r);using(var brush=new PathGradientBrush(glow){CenterColor=Color.FromArgb(46,255,150,50),SurroundColors=new[]{Color.FromArgb(0,255,150,50)}})g.FillPath(brush,glow);}
+   using(var border=new Pen(Color.FromArgb(58,51,63)))g.DrawRectangle(border,0,0,ClientSize.Width-1,ClientSize.Height-1);
   }
   public void Publish(State state,bool done,Action action){
    if(IsDisposed)return;
@@ -255,7 +265,7 @@ class UpdateInstaller {
    CancelButton=close;
    // Make room for diagnostics at the current DPI while leaving the actions fixed.
    int inset=heading.Height/2;
-   if(firstResult){heading.Top-=inset;phase.Top-=inset;}
+   // The taller window leaves room below the logo; keep the heading clear of it.
    details.Top=phase.Bottom;
    details.Height=close.Top-details.Top-inset/2;
    details.Visible=true;
