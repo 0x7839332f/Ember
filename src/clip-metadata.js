@@ -7,9 +7,11 @@ function label(value,limit,allowEmpty=false){
  const result=value.trim();if(result.length>limit||!allowEmpty&&!result)throw new Error('Klip adı veya etiketi çok uzun ya da boş.');return result;
 }
 function normalizePatch(value){
- if(!object(value)||!Object.keys(value).length||Object.keys(value).some(key=>!['displayName','favorite','tags'].includes(key)))throw new Error('Geçersiz klip bilgisi.');
+ if(!object(value)||!Object.keys(value).length||Object.keys(value).some(key=>!['displayName','favorite','tags','addTags'].includes(key))||Object.hasOwn(value,'tags')&&Object.hasOwn(value,'addTags'))throw new Error('Geçersiz klip bilgisi.');
  const patch={};if(Object.hasOwn(value,'displayName'))patch.displayName=label(value.displayName,200,true);
  if(Object.hasOwn(value,'favorite')){if(typeof value.favorite!=='boolean')throw new Error('Geçersiz favori bilgisi.');patch.favorite=value.favorite;}
+ // addTags merges into each clip's existing tags (bulk tagging); tags replaces the list.
+ if(Object.hasOwn(value,'addTags')){if(!Array.isArray(value.addTags)||!value.addTags.length||value.addTags.length>20)throw new Error('En fazla 20 etiket kullanılabilir.');const seen=new Set();patch.addTags=value.addTags.map(tag=>label(tag,40)).filter(tag=>{const key=tag.toLocaleLowerCase('en-US');if(seen.has(key))return false;seen.add(key);return true;});}
  if(Object.hasOwn(value,'tags')){
   if(!Array.isArray(value.tags)||value.tags.length>20)throw new Error('En fazla 20 etiket kullanılabilir.');
   const seen=new Set();patch.tags=value.tags.map(tag=>label(tag,40)).filter(tag=>{const key=tag.toLocaleLowerCase('en-US');if(seen.has(key))return false;seen.add(key);return true;});
@@ -49,7 +51,9 @@ class ClipMetadata{
   await this.initialize();const data=await this.read(),selected=[];
   for(const id of ids){const clip=known.get(id);if(!clip||typeof clip.file!=='string'||!path.isAbsolute(clip.file))throw new Error('Klip bulunamadı.');let stat;try{stat=await this.io.stat(clip.file);}catch(error){if(error.code==='ENOENT')throw new Error('Klip dosyası bulunamadı.');throw error;}assertClipVersion(clip,stat);selected.push(clip);}
   const next={version:1,entries:{...data.entries}};
-  for(const clip of selected){const key=keyFor(clip),stored=data.entries[key],previous=matches(stored,clip)?stored:{displayName:'',favorite:false,tags:[]};next.entries[key]={mtime:clip.mtime,size:clip.size,displayName:previous.displayName,favorite:previous.favorite,tags:previous.tags,...patch};}
+  for(const clip of selected){const key=keyFor(clip),stored=data.entries[key],previous=matches(stored,clip)?stored:{displayName:'',favorite:false,tags:[]};const {addTags,...rest}=patch;let tags=previous.tags;if(addTags){// Same case folding as normalizePatch, so a merged list always validates.
+   const have=new Set(tags.map(tag=>tag.toLocaleLowerCase('en-US')));tags=[...tags,...addTags.filter(tag=>!have.has(tag.toLocaleLowerCase('en-US')))];if(tags.length>20)throw new Error('En fazla 20 etiket kullanılabilir.');}
+   next.entries[key]={mtime:clip.mtime,size:clip.size,displayName:previous.displayName,favorite:previous.favorite,tags,...rest};}
   await this.write(next);this.data=next;return selected.map(clip=>this.decorate(clip));
  }
 }

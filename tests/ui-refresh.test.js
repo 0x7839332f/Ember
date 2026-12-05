@@ -4,13 +4,16 @@ const src=path.join(__dirname,'../src');
 // Loads the real built renderer with a fake preload bridge, so the refreshed layout is
 // exercised together with every existing UI module.
 const bridge=language=>`(()=>{const now=Date.now();const games=['Team Fortress 2','Minecraft','Team Fortress 2','Quake Live'];
- const clips=games.map((game,i)=>({id:'C:/v/'+i+'.mkv',file:'C:/v/'+i+'.mkv',fileName:'Klip-'+i+'.mkv',name:'Clip '+i,game,mtime:now-i*3600e3,size:(500+i)*1048576,seconds:60+i,resolution:'1920x1080',fps:60,tracks:2,audio:[{index:0,name:'tf_win64.exe'},{index:1,name:'Mikrofon'}],codec:'h264',videoUrl:'',thumbnail:'',thumb:0,day:'today',clock:'20:0'+i,displayName:'',favorite:false,tags:i===0?['airshot']:[]}));
+ const clips=games.map((game,i)=>({id:'C:/v/'+i+'.mkv',file:'C:/v/'+i+'.mkv',fileName:'Klip-'+i+'.mkv',name:'Clip '+i,game,mtime:now-(i===3?40*86400e3:i*3600e3),size:(500+i)*1048576,seconds:60+i,resolution:'1920x1080',fps:60,tracks:2,audio:[{index:0,name:'tf_win64.exe'},{index:1,name:'Mikrofon'}],codec:'h264',videoUrl:'',thumbnail:'',thumb:0,day:'today',clock:'20:0'+i,displayName:'',favorite:false,tags:i===0?['airshot']:[]}));
  window.calls=[];let listener=null;window.pushState=s=>listener&&listener(s);
  window.klip={onState:f=>{listener=f;return()=>{};},call:async(name,arg)=>{window.calls.push(name);switch(name){
   case 'init':return{engineRecovery:{},focus:{game:'Team Fortress 2',isGame:true},captureSource:'game',settings:{mode:'auto',duration:120,resolution:'1920x1080',fps:'60',customFps:90,qualityMode:'bitrate',videoBitrate:100,codec:'h264',storage:'ram',stretch:true,cursor:true,hotkey:'F8',sound:false,notificationVolume:75,notificationSound:'ember',launch:true,language:'${language}',autoBuffer:true,autoAudio:true,folder:'C:/Videos/Ember',showCaptureHealth:true},clips:[],recovery:null,recordingHealth:{state:'healthy',verification:'delivery',method:'window'},projectTransfers:[]};
   case 'library':return clips;
   case 'storage-info':return{folder:'C:/Videos/Ember',root:'C:/',freeBytes:412*1073741824,totalBytes:1000*1073741824,clipsBytes:2*1073741824,cacheBytes:3*1073741824};
   case 'editor-audio-waveform':return{id:arg.id,index:arg.index,seconds:60,peaks:Array.from({length:arg.bins},(_,i)=>(i%10)/10)};
+  case 'editor-timeline':return{id:arg.id,seconds:60,frames:Array.from({length:12},(_,i)=>({time:i*5,url:'icon.png'}))};
+  case 'clip-metadata':return{clips:clips.map(c=>arg.ids.includes(c.id)?{...c,tags:[...new Set([...c.tags,...(arg.patch.addTags||[])])]}:c)};
+  case 'delete':return{clips:clips.filter(c=>!arg.ids.includes(c.id)),deleted:arg.ids,failed:[]};
   case 'settings':return arg;default:return{};}}};})();`;
 
 async function run(t,language,inspect,width=1280,height=800){
@@ -73,12 +76,70 @@ test('settings are grouped into categories by their controls, searchable and rea
   $('sk-settings-updates-tab').click();await wait(30);o.legacyTabMapsToUpdates=!$('sk-set-pane-updates').hidden;
   const q=document.querySelector('.sk-set-search input');q.value='FPS';q.dispatchEvent(new Event('input'));o.searchQuality=!$('sk-set-pane-quality').hidden;o.searchHidesUpdates=$('sk-set-pane-updates').hidden;
   q.value='zzzz-yok';q.dispatchEvent(new Event('input'));o.empty=document.querySelector('.sk-set-empty')?.textContent;
-  const rail=document.querySelector('.sk-sidebar'),top=document.querySelector('.sk-topbar');o.railFromTop=rail.getBoundingClientRect().top<=1;o.topbarRightOfRail=top.getBoundingClientRect().left>=rail.getBoundingClientRect().right-1;
-  o.logoIsButton=!!document.querySelector('.sk-rail-logo button,.sk-rail-logo[role=button]');o.settingsBelowTrash=$('sk-tab-settings').getBoundingClientRect().top-$('sk-tab-trash').getBoundingClientRect().bottom<40;
+  const rail=document.querySelector('.sk-sidebar'),top=document.querySelector('.sk-topbar'),main=document.querySelector('.sk-main'),ms=getComputedStyle(main);
+  o.wordmarkOnly=!document.querySelector('.sk-rail-logo')&&getComputedStyle(document.querySelector('.sk-brand svg')||document.body).display!=='block'||!document.querySelector('.sk-brand svg');
+  o.topbarSpansRail=top.getBoundingClientRect().left<=1;o.noRules=getComputedStyle(top).borderBottomWidth==='0px'&&getComputedStyle(rail).borderRightWidth==='0px';
+  o.panelCorner=parseFloat(ms.borderTopLeftRadius)>0&&ms.borderTopWidth!=='0px'&&ms.borderLeftWidth!=='0px';
+  o.settingsBelowTrash=$('sk-tab-settings').getBoundingClientRect().top-$('sk-tab-trash').getBoundingClientRect().bottom<40;
   return o;})()`);
  assert.equal(out.settingsOpen,true);assert.equal(out.oldTabsHidden,true);
  assert.deepEqual(out.placement,{mode:'sk-set-pane-record',display:'sk-set-pane-record',resolution:'sk-set-pane-quality',hotkey:'sk-set-pane-keys',shortcuts:'sk-set-pane-keys',language:'sk-set-pane-general',health:'sk-set-pane-status',update:'sk-set-pane-updates',audio:'sk-set-pane-audio',recovery:'sk-set-pane-record'});
  assert.deepEqual(out.categories,['Kayıt','Kalite','Ses','Kısayollar ve Bildirim','Genel','Durum','Güncellemeler']);
  assert.equal(out.qualityVisible,true);assert.equal(out.legacyTabMapsToUpdates,true);assert.equal(out.searchQuality,true);assert.equal(out.searchHidesUpdates,true);assert.match(out.empty,/Eşleşen ayar/);
- assert.equal(out.railFromTop,true);assert.equal(out.topbarRightOfRail,true);assert.equal(out.logoIsButton,false);assert.equal(out.settingsBelowTrash,true);
+ assert.equal(out.wordmarkOnly,true);assert.equal(out.topbarSpansRail,true);assert.equal(out.noRules,true);assert.equal(out.panelCorner,true);assert.equal(out.settingsBelowTrash,true);
+});
+
+test('selection mode toggles by clicking cards and totals the selected size; hover scrubs cached frames',async t=>{
+ const out=await run(t,'tr',`(async()=>{${settle}
+  const cards=[...document.querySelectorAll('.sk-card[data-clip-id]')],o={};
+  cards[0].querySelector('.sk-select-check').click();await wait(60);
+  cards[1].querySelector('.sk-card-open').click();await wait(80);
+  o.stayedInLibrary=!$('sk-page-clips').hidden;o.selected=[...document.querySelectorAll('.sk-select-check[aria-checked=true]')].length;
+  o.size=$('sk-selection-size').textContent;o.selecting=document.getElementById('sunset-klip-organized').classList.contains('sk-selecting');
+  cards[1].querySelector('.sk-card-open').click();await wait(80);o.afterToggle=[...document.querySelectorAll('.sk-select-check[aria-checked=true]')].length;
+  cards[0].querySelector('.sk-select-check').click();await wait(80);o.cleared=!document.getElementById('sunset-klip-organized').classList.contains('sk-selecting');
+  const card=document.querySelector('.sk-card[data-clip-id]'),thumb=card.querySelector('.sk-thumb'),r=thumb.getBoundingClientRect();
+  const move=x=>thumb.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:x,clientY:r.top+r.height/2,pointerType:'mouse'}));
+  move(r.left+5);await until(()=>window.calls.includes('editor-timeline'));await wait(80);move(r.left+r.width*0.75);await wait(40);
+  const layer=card.querySelector('.sk-scrub');o.scrub={visible:card.classList.contains('sk-scrubbing'),bar:layer?.querySelector('.sk-scrub-bar i')?.style.width,time:layer?.querySelector('.sk-scrub-time')?.textContent,img:layer?.querySelector('img')?.dataset.index};
+  o.timelineCalls=window.calls.filter(c=>c==='editor-timeline').length;move(r.left+r.width*0.2);await wait(30);o.timelineCallsAfter=window.calls.filter(c=>c==='editor-timeline').length;
+  return o;})()`);
+ assert.equal(out.stayedInLibrary,true,'a card click in selection mode does not open the clip');assert.equal(out.selected,2);assert.match(out.size,/· 1,0 GB|· 1001 MB|· 1,0/);assert.equal(out.selecting,true);
+ assert.equal(out.afterToggle,1);assert.equal(out.cleared,true);
+ assert.equal(out.scrub.visible,true);assert.equal(out.scrub.bar,'75%');assert.equal(out.scrub.time,'0:45');assert.equal(out.scrub.img,'8');
+ assert.equal(out.timelineCalls,1);assert.equal(out.timelineCallsAfter,1,'frames are fetched once per clip');
+});
+
+test('English UI has no leftover Turkish text outside clip data and the language name',async t=>{
+ const out=await run(t,'en',`(async()=>{${settle}await wait(200);
+  const tr=/[çğıöşüÇĞİÖŞÜ]/,found=new Set(),skip='script,style,[data-clip-id],#sk-featured,.sk-viewer-side dd,.sk-chips,#sk-library-body h2,option,.sk-folder';
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node;
+  while(node=walker.nextNode()){const p=node.parentElement;if(!p||p.closest(skip))continue;const text=node.textContent.trim();if(tr.test(text))found.add(text);}
+  for(const el of document.querySelectorAll('[aria-label],[title],[placeholder],[data-tooltip]')){if(el.closest(skip))continue;for(const a of ['aria-label','title','placeholder','data-tooltip']){const v=el.getAttribute(a);if(v&&tr.test(v))found.add('@'+v);}}
+  return [...found];})()`);
+ assert.deepEqual(out,[]);
+});
+
+test('bulk tags, select all, playback speed, frame step, storage cleanup and Discord export options',async t=>{
+ const out=await run(t,'tr',`(async()=>{${settle}
+  const o={};document.dispatchEvent(new KeyboardEvent('keydown',{key:'a',ctrlKey:true,bubbles:true}));await wait(80);
+  o.selectAll=[...document.querySelectorAll('.sk-select-check[aria-checked=true]')].length;
+  $('sk-bulk-tag').click();await wait(30);const input=document.querySelector('#sk-bulk-tag-panel input');input.value='turnuva, airshot';
+  window.calls.length=0;document.querySelector('#sk-bulk-tag-panel .sk-grad').click();await until(()=>window.calls.includes('clip-metadata'));await wait(60);
+  o.tagCall=window.calls.includes('clip-metadata');o.toast=$('sk-toast-text').textContent;
+  document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));await wait(40);
+  const speed=$('sk-speed'),video=$('sk-video');o.speed0=speed.textContent;speed.click();speed.click();o.speed1=speed.textContent;o.rate=video.playbackRate;
+  document.querySelector('.sk-card .sk-card-actions button').click();await until(()=>!$('sk-page-viewer').hidden);
+  Object.defineProperty(video,'duration',{configurable:true,get:()=>60});video.currentTime=1;
+  document.dispatchEvent(new KeyboardEvent('keydown',{key:'.',bubbles:true}));o.stepped=Math.round((video.currentTime-1)*600)/10;o.paused=video.paused;
+  $('sk-tab-settings').click();await wait(60);$('sk-set-tab-general')?.click();await wait(40);
+  o.cleanup=$('sk-cleanup-summary').textContent;const button=$('sk-storage-cleanup').querySelector('button');button.click();o.armed=button.textContent;window.calls.length=0;button.click();await until(()=>window.calls.includes('delete'));await wait(60);
+  o.deleted=window.calls.includes('delete');o.after=$('sk-cleanup-summary').textContent;
+  o.exportOptions=[...$('sk-export-mode').options].map(x=>x.value);
+  return o;})()`);
+ assert.equal(out.selectAll,4);assert.equal(out.tagCall,true);assert.match(out.toast,/klibe etiket eklendi/);
+ assert.equal(out.speed0,'1×');assert.equal(out.speed1,'2×');assert.equal(out.rate,2);
+ assert.equal(out.stepped,1,'one frame at 60 FPS');assert.equal(out.paused,true);
+ assert.match(out.cleanup,/^1 klip · /);assert.match(out.armed,/Onayla/);assert.equal(out.deleted,true);assert.match(out.after,/klip yok/);
+ assert.deepEqual(out.exportOptions,['fast','precise','share:10','share:50','share:500']);
 });

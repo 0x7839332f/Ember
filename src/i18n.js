@@ -3,6 +3,8 @@
  // Only catalogued UI copy is translated. Arbitrary user text is never title-cased.
  const normalize=text=>String(text).normalize('NFC').replace(/[’‘]/g,"'").replace(/\.\.\./g,'…').replace(/\s+/g,' ').trim().toLocaleLowerCase('tr-TR');
  const rows=[
+ ['Silinmiş klip','Deleted Clip'],['Klip izleme','Clip Viewer'],['Video önizlemesi','Video Preview'],['Tüm sesler','All Audio'],['Klip ayrıntıları','Clip Details'],['Klip sunset masaüstü prototipi','Ember'],['Sol gezinme çubuğu','Side Navigation'],
+ ['Yalnızca klip aralığında ses veren ve seçili uygulamalar ayrı ses izi olarak eklenir.','Only selected apps that produce audio during the clip are added as separate tracks.'],['Ses veren uygulamalar tampon başladığında burada görünür.','Apps that produce audio appear here once the buffer starts.'],
  ['Kurtarma Bekleniyor','Recovery Pending'],['Tampon Korunuyor','Preserving Replay'],['Motor Yenileniyor','Refreshing Engine'],['Tampon Kurtarılıyor','Recovering Replay'],['Tampon Başlatılıyor','Starting Replay'],['Kayıt Duraklatıldı','Recording Paused'],['Kurtarmayı Yeniden Dene','Retry Recovery'],['Bekle','Wait'],
  ['Kayıt motoru toparlanıyor; tampon korunuyor.','The capture engine is recovering; the replay is being preserved.'],['Tampon kurtarma bekliyor. Mevcut veriler silinmedi; yeniden deneyebilirsin.','Replay recovery is pending. Existing data was retained; you can retry.'],['Tekrarlanan motor hataları nedeniyle kayıt duraklatıldı. Tampon klip olarak korundu.','Recording paused after repeated engine errors. The replay was saved as a clip.'],
  ['Kurtarma için devam eden işlemin bitmesini bekle.','Wait for the current operation to finish before retrying recovery.'],

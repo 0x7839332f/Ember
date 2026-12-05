@@ -8,6 +8,15 @@ const {assertClipVersion}=require('./clip-source');
 const COPY_CODECS=new Set(['h264','hevc','av1']);
 const EPSILON=.00001;
 const round=value=>Number(value.toFixed(6));
+// Share exports fit a hard size limit (Discord: 10 MB free, 50/500 MB with boosts or Nitro).
+// One mixed AAC track is used because chat players only play the first audio track.
+const SHARE_LIMITS=new Set([10,50,500]),SHARE_AUDIO_KBPS=128,SHARE_MARGIN=.9;
+function sharePlan(targetMB,duration,video,hasAudio){
+ const bits=targetMB*1000*1000*8*SHARE_MARGIN,audio=hasAudio?SHARE_AUDIO_KBPS:0,videoKbps=Math.floor(bits/duration/1000-audio);
+ if(!Number.isFinite(videoKbps)||videoKbps<250)throw new Error('Bu aralık '+targetMB+' MB sınırına sığmıyor. Aralığı kısalt veya daha büyük bir sınır seç.');
+ const sourceHeight=Number(video.height)||1080,height=videoKbps<1200?Math.min(sourceHeight,480):videoKbps<3000?Math.min(sourceHeight,720):Math.min(sourceHeight,1080);
+ return{targetMB,targetBytes:targetMB*1000*1000,videoKbps:Math.min(videoKbps,50000),audioKbps:audio,height:height-height%2};
+}
 function requireDependencies(deps){if(typeof deps?.probe!=='function'||typeof deps?.run!=='function')throw new TypeError('probe ve run gerekli.');}
 function sourceKey(file,stat){return[file,stat.dev,stat.ino,stat.size,stat.mtimeMs,stat.ctimeMs].join('|');}
 async function sourceStat(file){const stat=await fs.stat(file);if(!stat.isFile()||!stat.size)throw new Error('Klip dosyası bulunamadı.');return stat;}
@@ -18,8 +27,9 @@ function validClip(clip){if(!clip||typeof clip.file!=='string'||!path.isAbsolute
 function tokenFor(source,mode,range){return crypto.createHash('sha256').update(JSON.stringify({source,mode,range})).digest('hex');}
 
 async function prepare(options,deps){
- requireDependencies(deps);const {clip,start,end,mode='precise'}=options||{};validClip(clip);
- if(!['fast','precise'].includes(mode)||!Number.isFinite(start)||!Number.isFinite(end)||start<0||end-start<.1)throw new Error('Geçersiz kesim aralığı.');
+ requireDependencies(deps);const {clip,start,end,mode='precise',targetMB}=options||{};validClip(clip);
+ if(mode==='share'&&!SHARE_LIMITS.has(targetMB))throw new Error('Geçersiz paylaşım boyutu.');
+ if(!['fast','precise','share'].includes(mode)||!Number.isFinite(start)||!Number.isFinite(end)||start<0||end-start<.1)throw new Error('Geçersiz kesim aralığı.');
  const stat=await sourceStat(clip.file);
  if(clip.mtime!==undefined||clip.size!==undefined)assertClipVersion(clip,stat);
  const source=sourceKey(clip.file,stat),media=await deps.probe(clip.file),video=media?.streams?.find(s=>s.codec_type==='video');
@@ -28,7 +38,7 @@ async function prepare(options,deps){
  // End positions from the player's duration can differ by container rounding.
  const requested={start:round(start),end:round(Math.min(end,duration))};
  const fullLength=requested.start===0&&Math.abs(requested.end-duration)<=EPSILON;
- const videoCopied=fullLength||mode==='fast';
+ const videoCopied=mode!=='share'&&(fullLength||mode==='fast');
  if(videoCopied&&!COPY_CODECS.has(video.codec_name))throw new Error('Bu video kodlaması ('+video.codec_name+') MP4 içine özgün video olarak aktarılamıyor. Kesim için Hassas modunu kullan veya kaynağı H.264, HEVC ya da AV1 olarak dönüştür.');
  let actual={...requested},packetCount=null;
  if(mode==='fast'&&!fullLength){
@@ -53,7 +63,8 @@ async function prepare(options,deps){
  }
  const range={start:actual.start,end:actual.end,duration:round(actual.end-actual.start)};
  if(sourceKey(clip.file,await sourceStat(clip.file))!==source)throw new Error('Klip değişti; aralığı yeniden hazırla.');
- const plan={mode,requestedRange:{...requested,duration:round(requested.end-requested.start)},range,videoCopied,fullLength,token:tokenFor(source,mode,range)};
+ const share=mode==='share'?sharePlan(targetMB,range.duration,video,media.streams.some(s=>s.codec_type==='audio')):null;
+ const plan={mode,requestedRange:{...requested,duration:round(requested.end-requested.start)},range,videoCopied,fullLength,...share?{share}:{},token:tokenFor(source,mode+(share?':'+targetMB:''),range)};
  return{plan,media,video,source,packetCount};
 }
 
@@ -73,6 +84,13 @@ async function outputDirectory(folder,game){
  await fs.mkdir(directory,{recursive:true});const actual=await fs.realpath(directory);if(!isWithin(root,actual))throw new Error('Çıktı klasörü kitaplığın dışında.');return actual;
 }
 function defaultEncoder(video){return['-c:v',video.codec_name==='hevc'?'hevc_nvenc':video.codec_name==='av1'?'av1_nvenc':'h264_nvenc','-preset','p5','-rc','constqp','-qp','12'];}
+function verifyShare(media,prepared,audioCount,size){
+ const video=media?.streams?.find(s=>s.codec_type==='video'),audio=media?.streams?.filter(s=>s.codec_type==='audio')||[],{plan}=prepared;
+ if(!video||video.codec_name!=='h264'||audio.length!==audioCount||audio.some(s=>s.codec_name!=='aac'))throw new Error('Çıktı doğrulanamadı.');
+ if(!(size>0)||size>plan.share.targetBytes)throw new Error('Çıktı '+plan.share.targetMB+' MB sınırını aştı; daha kısa bir aralık seç.');
+ const actual=positive(video.duration)||positive(media?.format?.duration),tolerance=Math.max(.1,1.1/frameRate(prepared.video));
+ if(!actual||Math.abs(actual-plan.range.duration)>tolerance)throw new Error('Çıktı kesim aralığı doğrulanamadı.');
+}
 function verifyOutput(media,prepared,audioCount){
  const video=media?.streams?.find(s=>s.codec_type==='video'),audio=media?.streams?.filter(s=>s.codec_type==='audio')||[],source=prepared.video,{plan}=prepared;
  if(!video||video.width!==source.width||video.height!==source.height||audio.length!==audioCount||audio.some(s=>s.codec_name!=='aac'))throw new Error('Çıktı doğrulanamadı.');
@@ -101,7 +119,7 @@ async function exportClip(options,deps){
  const prepared=await prepare(options,deps),{plan,video,source}=prepared;
  if(planToken!==undefined&&(typeof planToken!=='string'||planToken!==plan.token))throw new Error('Klip veya kesim aralığı değişti; aralığı yeniden hazırla.');
  const sourceAudio=prepared.media.streams.filter(s=>s.codec_type==='audio'),effectiveClip={...clip,tracks:sourceAudio.length,audio:sourceAudio.map((stream,index)=>({index,name:clip.audio?.find(row=>row.index===index)?.name||stream.tags?.title||stream.tags?.handler_name||'Ses '+(index+1),codec:stream.codec_name}))};
- const independent=prepared.media.format?.tags?.ember_audio_layout==='separate',audio=audioOutput(effectiveClip,tracks,volumes,{alignTimeline:true,independent}),selected=audioSelection(effectiveClip,tracks),directory=await outputDirectory(folder,clip.game),temp=path.join(directory,'.'+crypto.randomUUID()+'.mp4');
+ const share=plan.share,independent=!share&&prepared.media.format?.tags?.ember_audio_layout==='separate',audio=share?shareAudio(effectiveClip,tracks,volumes):audioOutput(effectiveClip,tracks,volumes,{alignTimeline:true,independent}),selected=audioSelection(effectiveClip,tracks),directory=await outputDirectory(folder,clip.game),temp=path.join(directory,'.'+crypto.randomUUID()+'.mp4');
  try{
   const args=['-v','error','-n'];
   if(plan.range.start>0)args.push('-ss',String(plan.range.start));
@@ -109,8 +127,9 @@ async function exportClip(options,deps){
   if(!plan.fullLength)args.push('-t',String(plan.range.duration));
   args.push('-map','0:v:0',...audio.args,'-map_metadata','0','-map_metadata:s:v:0','0:s:v:0','-map_chapters','-1');
   if(plan.videoCopied){args.push('-c:v','copy');if(prepared.packetCount!==null)args.push('-frames:v',String(prepared.packetCount));}
+  else if(share){const k=share.videoKbps;if(share.height<(Number(video.height)||0))args.push('-vf','scale=-2:'+share.height+':flags=lanczos');args.push('-c:v','h264_nvenc','-preset','p6','-tune','hq','-rc','cbr','-b:v',k+'k','-maxrate',k+'k','-bufsize',(2*k)+'k','-profile:v','high','-pix_fmt','yuv420p','-fps_mode','passthrough');}
   else args.push(...(deps.videoEncoderArgs||defaultEncoder(video)),'-fps_mode','passthrough');
-  if(audio.names.length){args.push('-c:a','aac','-b:a','256k');audio.names.forEach((title,index)=>{
+  if(audio.names.length){args.push('-c:a','aac','-b:a',share?share.audioKbps+'k':'256k');audio.names.forEach((title,index)=>{
    const originalIndex=independent?selected[index]:selected.length===1?selected[0]:selected[index-1];
    if(originalIndex!==undefined)args.push('-map_metadata:s:a:'+index,'0:s:a:'+originalIndex);
    args.push('-metadata:s:a:'+index,'title='+title,'-metadata:s:a:'+index,'handler_name='+title,'-disposition:a:'+index,independent||index===0?'default':'0');
@@ -118,10 +137,17 @@ async function exportClip(options,deps){
   else args.push('-an');
   if(independent)args.push('-metadata','ember_audio_layout=separate');
   args.push('-sn','-dn','-movflags',independent?'+faststart+use_metadata_tags':'+faststart','-f','mp4',temp);
-  await deps.run('ffmpeg',args);const media=await deps.probe(temp);verifyOutput(media,prepared,audio.names.length);
+  await deps.run('ffmpeg',args);const media=await deps.probe(temp);if(share)verifyShare(media,prepared,audio.names.length,(await fs.stat(temp)).size);else verifyOutput(media,prepared,audio.names.length);
   if(sourceKey(clip.file,await sourceStat(clip.file))!==source)throw new Error('Klip dışa aktarma sırasında değişti; yeniden dene.');
   const file=await publish(temp,directory,filename,clip.file);if(media.format)media.format.filename=file;return{file,media,range:plan.range,videoCopied:plan.videoCopied};
  }finally{await fs.unlink(temp).catch(()=>{});}
 }
 
-module.exports={planClipExport,exportClip};
+// All selected tracks mixed into one stereo track, aligned to the video timeline.
+function shareAudio(clip,tracks,volumes={}){
+ const indexes=audioSelection(clip,tracks);if(!indexes.length)return{args:[],names:[]};const gain=i=>Number.isFinite(volumes?.[i])?Math.max(0,Math.min(1,volumes[i])):1;
+ const inputs=indexes.map(i=>'[0:a:'+i+']aresample=async=1:first_pts=0,volume='+gain(i)+'[klipshare'+i+']');
+ const filter=indexes.length===1?inputs[0].replace('[klipshare'+indexes[0]+']','[klipshare]'):inputs.join(';')+';'+indexes.map(i=>'[klipshare'+i+']').join('')+'amix=inputs='+indexes.length+':duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.98:level=false:latency=true[klipshare]';
+ return{args:['-filter_complex',filter,'-map','[klipshare]','-ac','2'],names:['Ember']};
+}
+module.exports={planClipExport,exportClip,sharePlan};
