@@ -142,6 +142,10 @@
   #sunset-klip-organized.sk-selecting .sk-card .sk-card-actions{display:none}
   #sunset-klip-organized.sk-selecting .sk-card:not([data-selected=true]) .sk-thumb{opacity:.82}
   #sk-selection-size{color:var(--sk-muted);font-weight:700;margin-left:6px}
+  #sunset-klip-organized.sk-refresh .sk-card .sk-new-badge{top:15px;left:8px;transition:translate .2s cubic-bezier(.2,.8,.2,1)}
+  #sunset-klip-organized.sk-refresh .sk-card:hover .sk-new-badge,#sunset-klip-organized.sk-refresh .sk-card:focus-within .sk-new-badge,#sunset-klip-organized.sk-refresh .sk-card[data-selected=true] .sk-new-badge,#sunset-klip-organized.sk-refresh.sk-selecting .sk-card .sk-new-badge{translate:40px 0}
+  #sk-featured{transition:opacity .25s ease,filter .25s ease}
+  #sunset-klip-organized.sk-selecting #sk-featured{opacity:.4;filter:saturate(.4);pointer-events:none}
   #sk-statusbar .sk-sb-low b{color:var(--sk-amber)}
   #sk-storage-cleanup .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}#sk-storage-cleanup select{min-width:140px}
   #sk-cleanup-summary{margin:10px 0 0;font-size:12.5px;color:var(--sk-muted)}#sk-cleanup-summary b{color:var(--sk-text)}
@@ -255,8 +259,8 @@
   const relative=ms=>{const m=Math.max(0,Math.round((Date.now()-ms)/60000));if(m<1)return t('az önce','just now');if(m<60)return en()?m+' min ago':m+' dakika önce';const h=Math.round(m/60);if(h<24)return en()?h+' h ago':h+' saat önce';const d=Math.round(h/24);return en()?d+' days ago':d+' gün önce';};
   const trackIcon=name=>/mic|mikrofon/i.test(name)?'mic':/discord|teamspeak|chat/i.test(name)?'chat':/\.exe$|game|oyun|tf_|hl2|quake|minecraft|java/i.test(name)?'pad':'app';
   function featured(){
-   const old=$('sk-featured'),list=getVisibleClips(),selecting=!$('sk-selection-actions')?.hidden;
-   if(!isGrid()||!list.length||selecting||$('sk-library-empty')){old?.remove();featuredKey='';return;}
+   const old=$('sk-featured'),list=getVisibleClips();
+   if(!isGrid()||!list.length||$('sk-library-empty')){old?.remove();featuredKey='';return;}
    const clip=list[0],fresh=polish?.isFresh?.(clip.id),key=[clip.id,clip.name,clip.thumbnail,fresh,getConfig().language].join('|');
    if(old&&featuredKey===key){if(body.firstElementChild!==old)body.prepend(old);return;}
    const box=old||make('section');box.id='sk-featured';box.dataset.previewId=clip.id;box.setAttribute('aria-label',t('Son klip','Latest clip'));box.replaceChildren();featuredKey=key;
