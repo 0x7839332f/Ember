@@ -69,7 +69,7 @@ class Capture extends EventEmitter{
   await o.call('SetStudioModeEnabled',{studioModeEnabled:false});
   await o.call('SetVideoSettings',{baseWidth:Number(c.resolution.split('x')[0]),baseHeight:Number(c.resolution.split('x')[1]),outputWidth:Number(c.resolution.split('x')[0]),outputHeight:Number(c.resolution.split('x')[1]),fpsNumerator:c.fps==='custom'?Number(c.customFps):Number(c.fps),fpsDenominator:1});
   const kinds=(await o.call('GetInputKindList')).inputKinds;this.dynamicAudio=kinds.includes('ember_process_audio_capture');this.emit('diagnostic',{kinds,dynamicAudio:this.dynamicAudio});
-  const pending=await this.refreshRecoveries();
+  const pending=await this.pruneRecoveries(await this.refreshRecoveries(),c);
   if(c.storage!=='ram'){
    const message=pending.some(item=>item.unavailable)?'Bazı kurtarma kayıtları okunamıyor. Ayarlar → Kayıt bölümünden sağlam kayıtları kurtar ve kalan dosyaları arşivle.':pending.length>=4?'Dört kayıt kurtarma bekliyor. Tamponu başlatmadan önce Ayarlar → Kayıt bölümünden kurtar.':'';
    if(message)throw new Error(translate(message,c.language));
@@ -195,6 +195,24 @@ class Capture extends EventEmitter{
  async setAudioEnabled(track,enabled){
   this.config.audioEnabled={...this.config.audioEnabled,[track]:enabled};if(this.dynamicAudio&&typeof track==='string')return;
   await this.obs.call('SetInputMute',{inputName:track===1?'Klip Sistem Sesi':track===6?'Klip Mikrofon':'Klip Ses '+track,inputMuted:!enabled});
+ }
+ // The engine refuses to start once four recordings await recovery (each pins up to a
+ // full buffer on disk). Windows shutdowns seal one per session, so keep the newest
+ // three readable recordings and complete the oldest; unreadable data is never touched.
+ async pruneRecoveries(pending,c){
+  const keep=3,readable=pending.filter(item=>!item.unavailable&&item.manifest);
+  if(pending.length<=keep||pending.length!==readable.length)return pending;
+  const dated=await Promise.all(readable.map(async item=>({item,at:(await fs.stat(item.manifest).catch(()=>null))?.mtimeMs??0})));
+  dated.sort((a,b)=>a.at-b.at);
+  const removed=[];
+  for(const {item} of dated.slice(0,pending.length-keep)){
+   try{await this.obs.call('CompleteRecovery',{manifest:item.manifest});removed.push(item);}catch(error){this.emit('diagnostic',{recoveryPruneFailed:error.message});}
+  }
+  if(!removed.length)return pending;
+  const bytes=removed.reduce((sum,item)=>sum+(Number(item.bytes)||0),0);
+  this.emit('recoveries-pruned',{count:removed.length,bytes});
+  this.emit('warning',translate('Tampon başlatılabilsin diye en eski kurtarma kaydı silindi. En yeni 3 kayıt Ayarlar’da duruyor.',c?.language));
+  return this.refreshRecoveries();
  }
  async refreshRecoveries(){
   if(this.obs.ready){this.recoveryManifests=(await this.obs.call('ListRecoveryManifests')).manifests||[];}

@@ -103,7 +103,7 @@
   function render(){
    query.placeholder=t('Ayarlarda ara','Search settings');query.setAttribute('aria-label',query.placeholder);
    for(const cat of CATEGORIES){const [title,desc]=en()?cat.en:cat.tr;buttons.get(cat.id).querySelector('span').textContent=title;buttons.get(cat.id).title=title;const header=panes.get(cat.id).querySelector('header');header.querySelector('h2').textContent=title;header.querySelector('p').textContent=desc;}
-   const recovery=$('sk-recovery-panel');if(recovery){let note=recovery.querySelector('.sk-recovery-independent');if(!note){note=make('p','sk-setting-note sk-recovery-independent');recovery.append(note);}note.textContent=t('Bu kayıtlar tamponu engellemez; tamponu kurtarmadan da başlatabilirsin.','These recordings never block the buffer; you can start it without recovering them.');}
+   const recovery=$('sk-recovery-panel');if(recovery){let note=recovery.querySelector('.sk-recovery-independent');if(!note){note=make('p','sk-setting-note sk-recovery-independent');recovery.append(note);}note.textContent=t('Bu kayıtlar tamponu engellemez. Ember en yeni 3 kaydı saklar; daha fazlası olursa tampon başlarken en eskisi silinir.','These recordings never block the buffer. Ember keeps the newest 3; when there are more, the oldest is deleted as the buffer starts.');}
    const audioTitle=root.querySelector('[data-role=audio-title]');if(audioTitle)audioTitle.textContent=t('Uygulama Sesleri','Application Audio');
    if(query.value)filter();
   }
