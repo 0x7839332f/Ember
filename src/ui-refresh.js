@@ -59,9 +59,19 @@
   #sk-ring{width:22px;height:22px;flex:none;transform:rotate(-90deg)}#sk-ring circle{fill:none;stroke-width:3}#sk-ring .bg{stroke:#3a343f}#sk-ring .fg{stroke:var(--sk-amber);stroke-linecap:round;transition:stroke-dashoffset .45s ease}
   #sk-capsule-game{color:var(--sk-muted)}#sk-capsule-game b{color:var(--sk-text);font-weight:700;overflow:hidden;text-overflow:ellipsis;max-width:180px}#sk-capsule-game svg{width:16px;height:16px;flex:none}
   #sunset-klip-organized #sk-capsule #sk-capture-summary{border:0;border-radius:0;height:100%;background:none}
-  #sk-top-actions{display:flex;align-items:center;gap:8px;margin-left:auto;-webkit-app-region:no-drag}
-  #sunset-klip-organized.sk-refresh #sk-save{height:38px;border-radius:11px;background:var(--sk-grad);border:0;box-shadow:0 6px 22px #ff873d40;font-weight:800}
-  #sunset-klip-organized.sk-refresh #sk-buffer-toggle{height:38px;border-radius:11px}
+  #sk-top-actions{display:flex;align-items:center;gap:2px;height:38px;padding:3px;box-sizing:border-box;margin-left:8px;border:1px solid #3a343f;border-radius:11px;background:var(--sk-panel);-webkit-app-region:no-drag;flex:none}
+  #sunset-klip-organized.sk-refresh #sk-top-actions .sk-button,#sunset-klip-organized.sk-refresh #sk-top-actions .sk-icon-button{height:30px;min-height:30px;border-radius:8px}
+  #sunset-klip-organized.sk-refresh #sk-buffer-toggle{border:0;background:none;padding:0 11px;color:var(--sk-muted);font-weight:700;gap:7px}
+  #sunset-klip-organized.sk-refresh #sk-buffer-toggle:hover{background:var(--sk-raised);color:var(--sk-text)}
+  #sunset-klip-organized.sk-refresh #sk-buffer-toggle[data-running=false]{color:var(--sk-amber)}
+  #sunset-klip-organized.sk-refresh #sk-top-actions #sk-update-badge{width:30px;min-width:30px;padding:0;border:0;background:#ffb32e17}
+  #sunset-klip-organized.sk-refresh #sk-top-actions #sk-update-badge:hover{background:#ffb32e2e}
+  #sunset-klip-organized.sk-refresh #sk-save{border:0;margin-left:3px;padding:0 6px 0 14px;background:var(--sk-grad);box-shadow:0 4px 14px #ff873d38;font-weight:800;transition:filter .15s ease,transform .12s ease}
+  #sunset-klip-organized.sk-refresh #sk-save:hover{filter:brightness(1.06)}#sunset-klip-organized.sk-refresh #sk-save:active{transform:scale(.97)}
+  #sunset-klip-organized.sk-refresh #sk-save kbd{height:20px;line-height:20px;padding:0 6px;border-radius:5px}
+  /* Open popovers and dialogs must never sit under the draggable title bar. */
+  #sk-capture-panel,[popover]{-webkit-app-region:no-drag}
+  #sunset-klip-organized:has(dialog[open]) .sk-topbar,#sunset-klip-organized:has([popover]:popover-open) .sk-topbar{-webkit-app-region:no-drag}
   #sunset-klip-organized.sk-refresh .sk-title-actions{height:100%;display:flex;align-items:center}
   .sk-rail-logo{height:56px;flex:none;display:grid;place-items:center;-webkit-app-region:drag;pointer-events:none}
   .sk-rail-logo svg{width:30px;height:30px}
@@ -209,8 +219,8 @@
   const ringWrap=doc.createElementNS('http://www.w3.org/2000/svg','svg');ringWrap.id='sk-ring';ringWrap.setAttribute('viewBox','0 0 24 24');ringWrap.setAttribute('aria-hidden','true');ringWrap.innerHTML='<circle class="bg" cx="12" cy="12" r="9"/><circle class="fg" cx="12" cy="12" r="9" stroke-dasharray="56.55" stroke-dashoffset="56.55"/>';
   const game=make('div');game.id='sk-capsule-game';
   if(chip)capsule.append(chip);if(buffer){buffer.querySelector('.sk-buffer-line')?.prepend(ringWrap);capsule.append(buffer);}capsule.append(game);if(summary)capsule.append(summary);
-  brand.after(capsule);if(panel)topbar.append(panel);
-  const actions=container('div');actions.id='sk-top-actions';const toggle=$('sk-buffer-toggle'),save=$('sk-save');if(toggle)actions.append(toggle);if(save)actions.append(save);titleActions.before(actions);
+  brand.after(capsule);if(panel)root.append(panel);
+  const actions=container('div');actions.id='sk-top-actions';actions.setAttribute('role','group');const toggle=$('sk-buffer-toggle'),save=$('sk-save'),updateBadge=$('sk-update-badge');if(updateBadge)actions.append(updateBadge);if(toggle)actions.append(toggle);if(save)actions.append(save);capsule.after(actions);
   // The wordmark alone identifies the app; the rail holds only working buttons.
   const badge=make('span','sk-nav-badge');badge.hidden=true;$('sk-tab-clips')?.append(badge);
   const bar=container('footer');bar.id='sk-statusbar';bar.dataset.i18n='off';root.append(bar);
