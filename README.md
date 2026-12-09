@@ -7,12 +7,12 @@
 **A lightweight replay buffer and clip library for Windows.**<br>
 Press a key, keep the last minutes of your game — then trim, tag and share them without leaving the app.
 
-[![Latest release](https://img.shields.io/github/v/release/0x7839332f/klip?label=release&color=ff873d)](https://github.com/0x7839332f/klip/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/0x7839332f/ember?label=release&color=ff873d)](https://github.com/0x7839332f/ember/releases/latest)
 [![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0--or--later-ffb32e)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-2b2730)
 ![Encoder](https://img.shields.io/badge/encoder-NVIDIA%20NVENC-76b900)
 
-[Download](https://github.com/0x7839332f/klip/releases/latest) · [Features](#features) · [Building](#building-from-source) · [License](#license) · [Türkçe](README.tr.md)
+[Download](https://github.com/0x7839332f/ember/releases/latest) · [Features](#features) · [Building](#building-from-source) · [License](#license) · [Türkçe](README.tr.md)
 
 <img src="docs/assets/screenshot-library.png" alt="Ember clip library" width="900">
 
@@ -58,7 +58,7 @@ AMD and Intel encoders are not supported yet.
 
 ## Installation
 
-1. Download **`Ember-x.y.z-Setup.exe`** from the [latest release](https://github.com/0x7839332f/klip/releases/latest).
+1. Download **`Ember-x.y.z-Setup.exe`** from the [latest release](https://github.com/0x7839332f/ember/releases/latest).
 2. Run it. Installation is per-user and needs no administrator rights.
 3. Windows SmartScreen may warn because the installer is not code-signed yet — choose **More info → Run anyway**. App updates themselves are verified with a cryptographic signature.
 

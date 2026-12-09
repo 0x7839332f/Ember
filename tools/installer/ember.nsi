@@ -230,7 +230,7 @@ Section "$(Installing)"
  WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
  WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '$\"$INSTDIR\Uninstall.exe$\" /S'
- WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "https://github.com/0x7839332f/klip"
+ WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "https://github.com/0x7839332f/ember"
  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
  WriteRegDWORD HKCU "${UNINSTALL_KEY}" "InstallerLanguage" $LANGUAGE
