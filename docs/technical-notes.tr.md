@@ -2,7 +2,7 @@
 
 Windows için yerel replay buffer uygulaması. Sunset arayüzü; tek satır kayıt kontrolleri, ikon gezinme, kart/liste kütüphanesi ve Türkçe/English seçimi içerir. Ürün adı ve yazı logosu **Ember**; mevcut simge korunur.
 
-Kaynak deposu [bynkrn/klip](https://github.com/bynkrn/klip) herkese açıktır. Windows x64 kurulum dosyası `tools/build-installer.ps1` ile oluşturulur; henüz GitHub Release yayımlanmamıştır.
+Kaynak deposu [0x7839332f/klip](https://github.com/0x7839332f/klip) herkese açıktır. Windows x64 kurulum dosyası `tools/build-installer.ps1` ile oluşturulur; henüz GitHub Release yayımlanmamıştır.
 
 ## Kurulum
 
@@ -50,7 +50,7 @@ Windows başlangıcı ve otomatik tampon varsayılan açıktır. Uygulama her a�
 
 Açılışta, açıkken **15 dakikada bir** ve **Ayarlar → Güncellemeler** üzerinden denetlenir. Yalnız açılış keşfi **Şimdi Güncelle/Daha Sonra** penceresi açar; arka plan keşfi simgeyle gösterilir. Ertelemek simgeyi kaldırmaz. Elle indirme uygulamayı kapatmaz; **Uygula Ve Yeniden Başlat** ayrı bir işlemdir ve öncesinde etkin tampon klip olarak korunur.
 
-Herkese açık [bynkrn/klip](https://github.com/bynkrn/klip) deposundan güncellemeler doğrudan HTTPS üzerinden oturumsuz denetlenir ve indirilir; arkadaşlar için GitHub hesabı, token veya depo daveti gerekmez. Uygulama yalnız imzası, sürümü, boyutu ve SHA256’sı doğrulanmış Release’i kurar; kaynak commit’i tek başına güncelleme değildir. Şu an dağıtım Release’i yayımlanmamıştır; bu durum erişim hatası veya oturum gereksinimi olarak gösterilmez. Ayrıntılar: [Güncellemeler](docs/private-updates.md).
+Herkese açık [0x7839332f/klip](https://github.com/0x7839332f/klip) deposundan güncellemeler doğrudan HTTPS üzerinden oturumsuz denetlenir ve indirilir; arkadaşlar için GitHub hesabı, token veya depo daveti gerekmez. Uygulama yalnız imzası, sürümü, boyutu ve SHA256’sı doğrulanmış Release’i kurar; kaynak commit’i tek başına güncelleme değildir. Şu an dağıtım Release’i yayımlanmamıştır; bu durum erişim hatası veya oturum gereksinimi olarak gösterilmez. Ayrıntılar: [Güncellemeler](docs/private-updates.md).
 
 ## Doğrulama
 

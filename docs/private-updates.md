@@ -1,6 +1,6 @@
 # GitHub Güncellemeleri
 
-Depo: [bynkrn/klip](https://github.com/bynkrn/klip) — **public**. Arkadaşların güncellemeleri denetlemek ve indirmek için GitHub hesabı veya depo daveti kullanması gerekmez.
+Depo: [0x7839332f/klip](https://github.com/0x7839332f/klip) — **public**. Arkadaşların güncellemeleri denetlemek ve indirmek için GitHub hesabı veya depo daveti kullanması gerekmez.
 
 Uygulama açılışta, açıkken 15 dakikada bir ve Ayarlar → Güncellemeler üzerinden elle kontrol yapar. Açılışta yeni sürüm varsa Şimdi Güncelle / Daha Sonra penceresi sunulur; arka plan keşfi yalnız simgeyi gösterir. Ertelemede simge kalır ve bekleyen indirme sonradan kendiliğinden kurulum başlatamaz. Elle indirme uygulamayı kapatmaz; Uygula Ve Yeniden Başlat ayrıca seçilir. Önce etkin replay tamponu MP4 olarak korunur.
 

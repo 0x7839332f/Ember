@@ -1,6 +1,6 @@
 # GitHub updater integration
 
-The integration pins public repository `bynkrn/klip`, checks at startup, every 15 minutes, and manually, and verifies signed Ed25519 metadata and exact archive size/SHA-256 before installation. Published releases provide the updater ZIP and installer. Source commits alone never install an update.
+The integration pins public repository `0x7839332f/klip`, checks at startup, every 15 minutes, and manually, and verifies signed Ed25519 metadata and exact archive size/SHA-256 before installation. Published releases provide the updater ZIP and installer. Source commits alone never install an update.
 
 `src/updates.js` exports `Updates`, `GhTransport`, and `healthAckPath`.
 

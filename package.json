@@ -5,7 +5,7 @@
   "private": true,
   "description": "Lightweight replay buffer and clip library for Windows",
   "license": "GPL-3.0-or-later",
-  "author": "bynkrn",
+  "author": "0x7839332f",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
@@ -18,7 +18,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/bynkrn/klip.git"
+    "url": "https://github.com/0x7839332f/klip.git"
   },
   "overrides": {
     "glob": "14.0.3",

@@ -7,12 +7,12 @@
 **Windows için hafif bir replay buffer ve klip kütüphanesi.**<br>
 Bir tuşa bas, oyunun son dakikalarını sakla; uygulamadan çıkmadan kes, etiketle ve paylaş.
 
-[![Son sürüm](https://img.shields.io/github/v/release/bynkrn/klip?label=s%C3%BCr%C3%BCm&color=ff873d)](https://github.com/bynkrn/klip/releases/latest)
+[![Son sürüm](https://img.shields.io/github/v/release/0x7839332f/klip?label=s%C3%BCr%C3%BCm&color=ff873d)](https://github.com/0x7839332f/klip/releases/latest)
 [![Lisans: GPL v3](https://img.shields.io/badge/lisans-GPL--3.0--or--later-ffb32e)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-2b2730)
 ![Kodlayıcı](https://img.shields.io/badge/kodlay%C4%B1c%C4%B1-NVIDIA%20NVENC-76b900)
 
-[İndir](https://github.com/bynkrn/klip/releases/latest) · [Özellikler](#özellikler) · [Derleme](#kaynaktan-derleme) · [Lisans](#lisans) · [English](README.md)
+[İndir](https://github.com/0x7839332f/klip/releases/latest) · [Özellikler](#özellikler) · [Derleme](#kaynaktan-derleme) · [Lisans](#lisans) · [English](README.md)
 
 <img src="docs/assets/screenshot-library.png" alt="Ember klip kütüphanesi" width="900">
 
@@ -58,7 +58,7 @@ AMD ve Intel kodlayıcıları henüz desteklenmiyor.
 
 ## Kurulum
 
-1. [Son sürümden](https://github.com/bynkrn/klip/releases/latest) **`Ember-x.y.z-Setup.exe`** dosyasını indir.
+1. [Son sürümden](https://github.com/0x7839332f/klip/releases/latest) **`Ember-x.y.z-Setup.exe`** dosyasını indir.
 2. Çalıştır. Kurulum yalnız senin kullanıcın için yapılır, yönetici izni istemez.
 3. Kurulum dosyası henüz kod imzalı olmadığı için Windows SmartScreen uyarabilir: **Ek bilgi → Yine de çalıştır** seç. Uygulama güncellemeleri ayrıca kriptografik imzayla doğrulanır.
 
@@ -97,7 +97,7 @@ Ember, güncelleme denetimi için GitHub Releases'e bağlanmak dışında tamame
 
 ## Lisans
 
-Telif hakkı © 2026 bynkrn.
+Telif hakkı © 2026 0x7839332f.
 
 Ember özgür yazılımdır: **GNU Genel Kamu Lisansı'nın 3. sürümü veya (tercihine göre) daha sonraki bir sürümü** koşullarıyla yeniden dağıtabilir ve değiştirebilirsin. Ayrıntılar [LICENSE](LICENSE) dosyasında.
 

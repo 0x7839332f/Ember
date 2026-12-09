@@ -26,10 +26,10 @@ test('preparation cannot be interrupted by a late check, download or login reque
 
 test('shipped public configuration checks an unpublished repository without a GitHub login',async()=>{
  const config=require('../src/update-config.json'),requests=[];
- const updates=new api.Updates({...config,currentVersion:'0.3.1',fetch:async(url,options)=>{requests.push({url,options});return url.endsWith('/releases/latest')?Response.json({message:'Not Found'},{status:404}):Response.json({full_name:'bynkrn/klip',private:false});}});
+ const updates=new api.Updates({...config,currentVersion:'0.3.1',fetch:async(url,options)=>{requests.push({url,options});return url.endsWith('/releases/latest')?Response.json({message:'Not Found'},{status:404}):Response.json({full_name:config.repo,private:false});}});
  const state=await updates.check({source:'startup'});
  assert.equal(state.status,'current');assert.equal(state.noPublishedRelease,true);assert.equal(state.publicUpdates,true);assert.equal(state.error,'');assert.equal(state.offer,false);
- assert.deepEqual(requests.map(r=>r.url),['https://api.github.com/repos/bynkrn/klip/releases/latest','https://api.github.com/repos/bynkrn/klip']);
+ assert.deepEqual(requests.map(r=>r.url),['https://api.github.com/repos/'+config.repo+'/releases/latest','https://api.github.com/repos/'+config.repo]);
  for(const {options} of requests){assert.equal(options.redirect,'manual');assert.equal(options.credentials,'omit');assert.equal(new Headers(options.headers).get('authorization'),null);}
  const states=[];updates.on('state',s=>states.push(s.status));assert.equal((await updates.login()).status,'current');assert(!states.includes('auth-required'));
 });

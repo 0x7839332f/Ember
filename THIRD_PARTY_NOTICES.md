@@ -1,6 +1,6 @@
 # Third-party notices
 
-Ember is Copyright © 2026 bynkrn and is licensed under the GNU General Public License v3.0 or later (see [LICENSE](LICENSE)).
+Ember is Copyright © 2026 0x7839332f and is licensed under the GNU General Public License v3.0 or later (see [LICENSE](LICENSE)).
 
 Ember includes or downloads the following third-party components. Each remains under its own license and belongs to its respective authors. Where a component's license requires source code to be available, the source is linked below; the complete source of Ember itself is this repository.
 
