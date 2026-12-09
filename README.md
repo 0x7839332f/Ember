@@ -1,68 +1,104 @@
+<div align="center">
+
+<img src="docs/assets/ember-icon.svg" width="96" height="96" alt="Ember logo">
+
 # Ember
 
-Windows için yerel replay buffer uygulaması. Sunset arayüzü; tek satır kayıt kontrolleri, ikon gezinme, kart/liste kütüphanesi ve Türkçe/English seçimi içerir. Ürün adı ve yazı logosu **Ember**; mevcut simge korunur.
+**A lightweight replay buffer and clip library for Windows.**<br>
+Press a key, keep the last minutes of your game — then trim, tag and share them without leaving the app.
 
-Kaynak deposu [bynkrn/klip](https://github.com/bynkrn/klip) herkese açıktır. Windows x64 kurulum dosyası `tools/build-installer.ps1` ile oluşturulur; henüz GitHub Release yayımlanmamıştır.
+[![Latest release](https://img.shields.io/github/v/release/bynkrn/klip?label=release&color=ff873d)](https://github.com/bynkrn/klip/releases/latest)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0--or--later-ffb32e)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-2b2730)
+![Encoder](https://img.shields.io/badge/encoder-NVIDIA%20NVENC-76b900)
 
-## Kurulum
+[Download](https://github.com/bynkrn/klip/releases/latest) · [Features](#features) · [Building](#building-from-source) · [License](#license) · [Türkçe](README.tr.md)
 
-`dist/Ember-0.6.1-Setup.exe` tek başına gönderilebilir. Kurulum ve uygulama dili Türkçe/English seçilir; Windows ile başlatma, Windows açılışında tepside başlatma, otomatik tampon ve masaüstü kısayolu sorulur. Kalan ayarlar uygulamada yapılır. Windows ile başlatma ve otomatik tampon varsayılan açıktır.
+<img src="docs/assets/screenshot-library.png" alt="Ember clip library" width="900">
 
-Kurulum yalnız mevcut kullanıcıya, yönetici izni gerektirmeden `%LOCALAPPDATA%/Programs/Ember` altına yapılır. Seçilen dört tercih ilk açılışta uygulanır; sonraki açılışlar uygulamadan değiştirilen tercihleri sıfırlamaz. Yeniden kurulumdaki yeni seçimler uygulanırken diğer kayıt ayarları ve klipler korunur. Kurulum veya kaldırma sırasında Ember açıksa tepsiden güvenli biçimde çıkılması istenir; süreçler zorla sonlandırılmaz.
+</div>
 
-Kaldırma yalnız paket dosyalarını ve oluşturduğu kısayolları temizler; `%APPDATA%/Ember`, kayıt klasörleri ve sonradan eklenen ilgisiz dosyalar korunur. Her sürümün yeni kaldırma programı güncelleme ZIP’ine de dahil edilir; uygulama içinden güncellenince Windows kaldırma desteği ve dosya listesi güncel kalır. Bildirim için kişisel içe aktarılan Medal dosyası, cihaz ses senkron profili veya kullanıcı ayarları pakete dahil edilmez. Windows yayıncı imzası yapılandırılmadığı için ilk çalıştırmada Windows uyarısı çıkabilir; uygulama güncellemeleri ayrıca kriptografik imzayla doğrulanır.
+## Why Ember
 
-Derleme: `./tools/build-installer.ps1`. Taşınabilir NSIS 3.12 derleyicisi resmî SourceForge indirmesinden SHA256 doğrulamasıyla yalnız `tools/build-deps` içine açılır. Canlı yerel uygulamayı değiştirmemek için ayrı `dist/installer-runtime` kullanılır. Açık bir `v<sürüm>` etiketiyle başlatılan gelecek GitHub Release’leri setup dosyasını da içerir; branch push’u Release yayımlamaz.
+Ember runs a headless [libobs](https://github.com/obsproject/obs-studio) engine in the background and keeps a rolling buffer of your screen or game in RAM or on disk. When something good happens, press **F8** and the last 30 seconds to 5 minutes are written to an MP4 — no OBS window, no profiles to set up, no account, no telemetry.
 
-## Kullanım
+## Features
 
-- Klip seçim kutucuklarıyla seçilen hazır dosyalar **Yeni Projeye Aktar** düğmesi veya sağ tık menüsüyle kendi video editörüne gönderilebilir. EXE, **Ayarlar → Genel → Video Editörü** bölümünden seçilir. Düzenlenebilir proje adı, seçilen klipler ve varsayılan kapalı kopyalama tercihi aktarım penceresindedir. Ember yalnız V1 JSON isteğini oluşturur; gerçek proje, medya havuzu ve isteğe bağlı kopyalama alıcı editöre aittir. Sonuç gelene kadar beklenir; başlatıcının çıkması başarı sayılmaz. Ayrıntılar ve alıcı bağlantısı: [Project Import V1](docs/project-import-v1.md).
+**Capture**
+- Replay buffer in **RAM or on disk**, 30 s – 5 min, encoded with **NVIDIA NVENC** (CQP or 5–250 Mbps CBR).
+- **Display + Game** mode follows you between the desktop and fullscreen games; game hook with automatic Windows Graphics Capture fallback.
+- **Separate audio tracks per application** (game, Discord, browser, microphone…), so you can mute a voice chat after the fact.
+- Crash-safe: disk sessions are checkpointed every few seconds and can be recovered after a power loss or a Windows restart.
 
-- Yerel uygulama `dist/Ember-win32-x64/Ember.exe` ile açılır; yanındaki çalışma zamanı dosyaları birlikte tutulur. Pencereyi kapatmak sistem tepsisine indirir; tamamen kapatmak için tepsiden **Çıkış** seçilir.
-- **Başlat** tamponu açar; **F8** arka planda da son seçili süreyi kaydeder. Varsayılan süre 2 dakika, seçenekler 30 saniye–5 dakikadır. Klipler seçili kayıt klasöründe oyun adına göre ayrılır.
-- Görüntüye/adına tek tıklama izlemeyi açar. Çoklu seçim yalnızca kutucuklarla yapılır; Ctrl/Shift veya Ctrl+A ile toplu seçim yoktur. Sağ tık menüsünden izleme, düzenleme, Dosya Gezgini ve silme açılır. **Delete/Sil** Windows Geri Dönüşüm Kutusu’na taşır; **Escape** seçimi temizler.
-- İzleme ekranındaki **Tam Ekran** düğmesi, videoya çift tıklama veya **F** tam ekranı açar. **Escape** ya da aynı düğme önceki pencere boyutuna döndürür; sarma ve ses kontrolleri görünür kalır.
-- **Ayarlar → Kayıt → Kayıt Sağlığı** göstergesi varsayılan kapalıdır; kayıt sürerken açılıp kapatılabilir. Kare gelişi, duraklama, yeniden yakalama ve görüntü işleme gecikmeleri gösterilir. WGC gibi gerçek kaynak teslim sayacı olmayan yollarda doğrulamanın sınırlı olduğu ayrıntılarda belirtilir.
-- Düzenleyicide büyük önizleme, sağda uygulama ses anahtarları ve %0–100 düzeyleri, altta gerçek karelerden filmstrip, cetvel ve oynatma çizgisi bulunur. Zaman çizelgesine tıklayarak konum değişir; kesim tutamaçları sürüklenebilir veya klavyeyle ayarlanabilir. Bilinen birleşik ses izi ayrı izlerle birlikte seçilmez. Çıktı aynı seçim ve düzeyleri kullanır; tüm izler kapalıysa sessizdir. Birden çok ses seçildiğinde normal oynatıcı için birleşik iz ilk sıraya, yalnız seçilen ayrı izler arkasına yazılır.
-- Ses düzenleri uygulama adlarına göre kalır; iz sırası değişmesi ayarları başka uygulamaya taşımaz. **Yalnız Bu Klip** ile bağımsız ayar ve isimli karışımlar kaydedilebilir. Zaman çizelgesindeki **Dalga Kaynağı** seçili özgün ses izinin dalgasını gösterir; tıklayarak veya klavyeyle konuma gidilir. Dalga yalnız editörde gerektiğinde, sınırlı önbellek ve tek düşük öncelikli çözücüyle hazırlanır.
-- Dışa aktarma yeni MP4 oluşturur; orijinali değiştirmez ve aynı adlı dosyanın üzerine yazmaz. **Hızlı** anahtar karelere göre özgün videoyu kopyalar; kaydedilecek gerçek aralık onaydan önce gösterilir. **Hassas** kareye göre keser ve NVENC p5/CQP12 kullanır. Tüm süre seçilmişse yalnız ses değişiklikleri için video her iki modda da yeniden kodlanmaz. Seçili sesler AAC 256 kbps olur; kapalı izler ve ses düzeyleri çıktıda korunur. Özgün video kopyası H.264/HEVC/AV1 ile desteklenir; bağımlı açık GOP sınırları sessizce bozuk çıktı üretmek yerine hassas kesim ister.
-- **Çöp Kutusu** kayıt klasörlerinden ve uygulamanın sildiği kayıtlı dış dosyalardan gelen videoları gösterir. Küçük resim/ad üzerinden salt okunur oynatma, sarma ve geri yükleme yapılır. Geri yükleme ad çakışmasında mevcut dosyayı korur. Uygulamada kalıcı silme/boşaltma yoktur; **Windows’ta Aç** işletim sisteminin kutusunu açar.
-- **Ayarlar → Kayıt → Kısayol Ve Bildirim** bölümünde Kıvılcım (varsayılan), Yumuşak, Cam ve Arcade sesleri ile bağımsız %0–100 bildirim düzeyi bulunur. Bu tercihler tamponu durdurmadan değişir. Ses, düğme/F8/tepsi üzerinden geçerli kayıt isteği kabul edildiğinde hemen çalar; tamamlanınca ikinci kez çalmaz. Hatalı veya zaten devam eden istek ses üretmez. Ember’ın bildirim ve önizleme sesi dijital sistem kaydından süreç ağacı düzeyinde çıkarılır; hoparlörden mikrofona gelen fiziksel ses bu kapsamda değildir. Bu ses ayrımı Windows 10 build 20348+ / Windows 11 gerektirir; desteklenmeyen sistemde kirli sese geri dönülmez.
-- Klip dosyasının hazır bildirimi, dosya doğrulanıp atomik olarak yayımlandıktan sonra gösterilir. Tuş sesi kaydetme isteğini onaylar. MP4 başlığı önceden ayrılır; ikinci tam dosya taşıma geçişi normal yolda yapılmaz, yetersiz başlık alanı güvenli eski yönteme döner. Video/ses yeniden kodlanmaz. Küçük resimler Ember odakta değilken bekler ve tek tek üretilir. Medya yardımcıları düşük CPU önceliği ve sınırlı çözme/filtre iş parçacıklarıyla çalışır; canlı yakalama motorunun önceliği değişmez.
-- **Ayarlar → Genel** dil ve başlangıç seçeneklerini içerir. Windows ile başlatma ve otomatik tampon ilk kurulumda açıktır; tepside başlatma isteğe bağlıdır. Elle açmak normal pencereyi gösterir; kayıtlı kullanıcı tercihleri korunur.
+**Library**
+- Clips sorted into **game folders**, with search, favourites, tags, date and length filters.
+- **Hover to preview** — cards play muted and follow your pointer like a scrub bar.
+- Selection mode with total size, **Ctrl+A**, bulk tagging and Recycle Bin delete/restore.
+- Storage overview in the status bar, low-disk warning and optional cleanup of old non-favourite clips.
 
-## Kayıt Motoru Ve Sınırlar
+**Editing and sharing**
+- Built-in viewer with speed control (0.25×–2×) and frame stepping.
+- Trim editor with a real filmstrip, per-track volume and waveform.
+- **Fast** (keyframe copy) or **precise** (frame-accurate NVENC) export, plus **Discord-ready** presets that fit 10, 50 or 500 MB.
+- Send selected clips to your own video editor as a new project.
 
-`Ember.Capture.exe`, libobs 33.0.1 kitaplıklarını pencere göstermeden kullanır. `obs64.exe`, OBS arayüzü, Qt veya websocket başlatılmaz; kullanıcının OBS profilleri okunmaz/değiştirilmez. NVENC denetimi, oyun kancası ve replay muxer gibi kısa ömürlü kitaplık yardımcıları kullanılabilir.
+**App**
+- Turkish and English interface, tray mode, start with Windows.
+- Signed, verified auto-updates from GitHub Releases — no account or token needed.
 
-- Mevcut arka uç **NVIDIA NVENC H.264, CQP12, 1 saniye anahtar kare aralığı** kullanır. AMD/Intel kodlayıcı desteği veya arkadaş bilgisayarında doğrulama iddiası yoktur.
-- Video tamponu gerçekten disk veya RAM üzerinde çalışır. Yeni kurulumda disk varsayılandır. Sıkıştırılmış paketler en fazla seçili süre + bir GOP kadar tutulur; kaydetme anındaki paketler silinmeye karşı sabitlenir. Varsayılan RAM sınırı 4 GiB, disk sınırı 64 GiB; disk için 1 GiB boş alan korunur. Sınıra ulaşmak geçmişi sessizce kısaltmaz: mevcut geçmiş otomatik kaydedilir. Tam MP4 için alan yoksa disk günlükleri kurtarma manifestiyle saklanır; RAM geçmişi kurtarılana veya açıkça silinene kadar canlı tutulur. Disk modunda yaklaşık iki saniyede bir tamamlanmış GOP ve ayrı uygulama PCM günlükleri güvenli kurtarma noktasına alınır. Yeniden açılışta **Kurtar** ile geri alınır; başarısız kayıt kurtarma verisini silmez. Henüz tamamlanmamış son GOP/kurtarma aralığı kaybolabilir; fiziksel elektrik kesintisinde sürücünün yazma garantileri geçerlidir. RAM videosu elektrik kesintisinden kurtarılamaz. Dört bekleyen disk oturumu veya okunamayan manifest varsa veri silmek yerine yeni disk tamponu başlatılmaz. Video yeniden kodlanmaz. OBS/Medal karşısında FPS üstünlüğü ölçülmüş değildir.
-- Uygulama izlerine sabit dört/altı sınırı yoktur. Windows ses oturumları süreç ağaçlarına göre izlenir; aynı uygulamanın kökleri tek izde toplanır. Sesi olan örnekler zaman damgalı ayrı geçici PCM günlüklerinde tutulur. Steam gibi başka uygulamaları alt süreç olarak açan başlatıcılarda örtüşen ata izleri güvenli biçimde atlanır; aynı oyun sesi iki kez eklenmez ve birleşik ses yedeğiyle ilgili uyarı gösterilir. Klip hazırlanırken gerçek video aralığında ses üretmeyen uygulamalar elenir; kalanlar AAC 256 kbps ayrı izlere eklenir. Birleşik ses ilk, mikrofon etkinse son izdir. Video tamponu RAM olsa da uygulama ses günlükleri disk kullanır. Kaynak yetersizliğinde sorun açıkça bildirilir; birleşik ses yedeği korunur.
-- Otomatik oyun/ekran geçişi, sınırlı yeniden yakalama denemeleri ve aynı pencereye Windows Graphics Capture geri dönüşü vardır. Quake Live paylaşımlı bellek aktarımı gerçek üretici ilerlemesiyle izlenir; sabit menüler piksel değişmedi diye donmuş sayılmaz. Stock WGC/paylaşımlı doku yollarında gerçek kare teslim sayacı sunulmadığından bu kaynakların denetimi bağlantı/pencere yaşam döngüsüyle sınırlıdır. **Yalnız Oyun** başarısızlıkta monitörü açmaz. Özel tam ekran, minimize davranışı ve anti-cheat uyumluluğu oyun bazında değişebilir.
+## Requirements
 
-Ekran/WASAPI senkronu yalnız kullanıcının **HyperX Cloud III Wireless, 48 kHz stereo endpoint’i** üzerinde kalibre edildi: kalan sistem farkı **3,33 ms**, süreç farkı **5 ms**; ikisi de bir 60 FPS kare süresinin içindedir. 125 saniyelik ölçüm aralığında drift gözlenmedi. Başka/yeni endpoint’te düzeltme **0 ms**’dir. Bu sonuç diğer cihazlara veya fiziksel akustik gecikmeye genellenmez. Kişisel `%APPDATA%/Ember/audio-sync.json` profili kaynak depoya alınmaz.
+| | |
+|---|---|
+| OS | Windows 10 or Windows 11, x64 (keeping Ember's own sounds out of recordings needs Windows 11 or Windows 10 build 20348+) |
+| GPU | NVIDIA GPU with NVENC and a current driver |
+| Disk | ~1 GB for the app, plus space for your clips |
 
-Kayıt kalitesinde otomatik CQP12 veya 5–250 Mbps manuel CBR seçilebilir. Manuel mod tampon RAM tahminini gösterir; yüksek bitrate RAM tüketimini artırır. Lanczos esnetme ve gerçek çözülmüş önizleme karesi kullanılır; küçük kapak görseli oynatıcıya büyütülmez.
+AMD and Intel encoders are not supported yet.
 
-Windows başlangıcı ve otomatik tampon varsayılan açıktır. Uygulama her açılışta Ember başlangıç kaydını doğrular; taşınan eski Klip yollarını onarır. Windows tarafından açıkça devre dışı bırakılan izinler bildirilir. Eski varsayılan ayar/klip klasörleri içeriklerin üzerine yazılmadan Ember adına taşınır.
+## Installation
 
-## Güncellemeler
+1. Download **`Ember-x.y.z-Setup.exe`** from the [latest release](https://github.com/bynkrn/klip/releases/latest).
+2. Run it. Installation is per-user and needs no administrator rights.
+3. Windows SmartScreen may warn because the installer is not code-signed yet — choose **More info → Run anyway**. App updates themselves are verified with a cryptographic signature.
 
-Açılışta, açıkken **15 dakikada bir** ve **Ayarlar → Güncellemeler** üzerinden denetlenir. Yalnız açılış keşfi **Şimdi Güncelle/Daha Sonra** penceresi açar; arka plan keşfi simgeyle gösterilir. Ertelemek simgeyi kaldırmaz. Elle indirme uygulamayı kapatmaz; **Uygula Ve Yeniden Başlat** ayrı bir işlemdir ve öncesinde etkin tampon klip olarak korunur.
+Ember keeps its settings in `%APPDATA%\Ember` and your clips in `Videos\Ember` by default. Uninstalling removes the app but never your clips or settings.
 
-Herkese açık [bynkrn/klip](https://github.com/bynkrn/klip) deposundan güncellemeler doğrudan HTTPS üzerinden oturumsuz denetlenir ve indirilir; arkadaşlar için GitHub hesabı, token veya depo daveti gerekmez. Uygulama yalnız imzası, sürümü, boyutu ve SHA256’sı doğrulanmış Release’i kurar; kaynak commit’i tek başına güncelleme değildir. Şu an dağıtım Release’i yayımlanmamıştır; bu durum erişim hatası veya oturum gereksinimi olarak gösterilmez. Ayrıntılar: [Güncellemeler](docs/private-updates.md).
+## Usage
 
-## Doğrulama
+| Action | Default |
+|---|---|
+| Save a clip | **F8** (works in the background) |
+| Open settings | **Ctrl + ,** |
+| Select all visible clips | **Ctrl + A** |
+| Step one frame in the viewer | **,** / **.** |
+| Keyboard shortcuts | **?** |
 
-- Gerçek kullanıcı Quake Live practice haritasına 50 saniyelik bağlanma testinde örneklenen **237 karenin tamamı farklıydı**; masaüstünden oyuna dönüşte de hareket sürdü. Bu, tüm oyunlar için uzun süreli/anti-cheat garantisi değildir.
-- **800×600 → 1920×1080/60 FPS esnetme** kontrollü sentetik OpenGL/WGC kaynaklarıyla ayrı doğrulandı. Gerçek Quake Live için 4:3 doğrulaması yapılmış değildir.
-- İzole Electron testinde 1280×800 ve 850×650 yerleşim, 12 gerçek filmstrip karesi, oynatma/duraklatma/sarma, kesim, ses düzeyleri, dışlanan Discord, EN/TR ve değişmeden kalan dosya adları doğrulandı. %50 oyun sesinin dışa aktarılan genlik oranı yaklaşık **0,5** ölçüldü.
-- Gerçek Windows Bin testleri yalnız kendi dosyalarında önizleme, geri yükleme ve ad çakışmasında veri korumayı doğrular. Güncelleyici testleri gerçek kullanıcı uygulaması yerine geçici deneme klasörlerinde imza, arşiv yolları, değiştirme ve rollback denetler.
+Closing the window minimises Ember to the tray; use **Quit** from the tray icon to exit. Quitting this way is what keeps your buffer safe.
 
-`npm test` birim/davranış kontrollerini çalıştırır. Native ölçüm kaynakları: `tests/editor-native-integration.js`, `tests/real-quakelive-live.js`, `tests/av-sync/`, `tools/native-capture/smoke.js`. Test videoları, ekran görüntüleri, kullanıcı profilleri, kimlik bilgileri ve imzalama özel anahtarları kaynak depodan hariçtir.
+## Building from source
 
-## Geliştirme Ve Lisanslar
+Ember is an Electron app (`src/`) with a native capture service (`tools/native-capture/`).
 
-`npm start` geliştirme kopyasını açar. `src/ui-template.html` ve `src/i18n.js` arayüz kaynaklarıdır; `node tools/build-ui.js` yerel IPC’ye bağlı `src/index.html` üretir. Kullanıcı ayarları `%APPDATA%/Ember` altındadır. Native motor ayrıntıları: [Kayıt Hizmeti](tools/native-capture/README.md).
+```powershell
+npm install
+node tools/build-ui.js      # generates src/index.html from the UI template
+npm start                   # runs the development build
+npm test                    # unit and behaviour tests
+```
 
-[OBS/libobs 33.0.1](https://github.com/obsproject/obs-studio/tree/33.0.1) GPL-2.0-or-later, [Electron](https://github.com/electron/electron) MIT ve [Lucide](https://github.com/lucide-icons/lucide) ISC lisanslıdır. FFmpeg/FFprobe ve ilgili lisans dosyaları yerel çalışma zamanıyla birlikte tutulur; [FFmpeg lisans bilgisi](https://ffmpeg.org/legal.html).
+- Native engine: see [tools/native-capture/README.md](tools/native-capture/README.md) (Visual Studio C++ Build Tools and the Windows SDK are required).
+- Installer: `tools/build-installer.ps1` builds the NSIS setup.
+- More detail on the capture pipeline, recovery and updates (in Turkish): [docs/technical-notes.tr.md](docs/technical-notes.tr.md).
+
+## Privacy
+
+Ember works entirely offline except for checking GitHub Releases for updates. It does not collect telemetry, upload clips or require an account. Diagnostics stay on your machine in `%APPDATA%\Ember\diagnostics`.
+
+## License
+
+Copyright © 2026 bynkrn.
+
+Ember is free software: you can redistribute it and/or modify it under the terms of the **GNU General Public License, version 3 or (at your option) any later version**. See [LICENSE](LICENSE).
+
+Ember bundles [OBS Studio's libobs](https://github.com/obsproject/obs-studio) (GPL-2.0-or-later) and FFmpeg, which is why Ember itself is released under the GPL. Ember is an independent project and is not affiliated with or endorsed by the OBS Project, NVIDIA or any game publisher. All third-party components and their licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
