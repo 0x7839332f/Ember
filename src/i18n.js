@@ -47,6 +47,8 @@
  rows.push(
   ['Bazı kurtarma kayıtları okunamıyor. Ayarlar → Kayıt bölümünden sağlam kayıtları kurtar ve kalan dosyaları arşivle.','Some recovery data cannot be read. Recover the available recordings in Settings → Capture and archive the remaining files.'],
   ['Tampon başlatılabilsin diye en eski kurtarma kaydı silindi. En yeni 3 kayıt Ayarlar’da duruyor.','The oldest recovery recording was deleted so the buffer could start. The newest 3 remain in Settings.'],
+  ['Ekran kartı belleği doluyor: {name} {gb} GB kullanıyor. Discord ekran paylaşımı açıkken tam ekran oyun buna yol açabilir; paylaşımı durdurmak veya oyunu pencereye almak belleği geri verir.','Graphics memory is filling up: {name} is using {gb} GB. A fullscreen game while Discord is sharing your screen can cause this; stopping the share or switching the game to a window gives the memory back.'],
+  ['Bellek doluyor: {name} {gb} GB kullanıyor. Bilgisayar bu yüzden yavaşlayabilir.','Memory is filling up: {name} is using {gb} GB. The computer may slow down because of it.'],
   ['Dört kayıt kurtarma bekliyor. Tamponu başlatmadan önce Ayarlar → Kayıt bölümünden kurtar.','Four recordings are awaiting recovery. Recover them in Settings → Capture before starting the buffer.'],
   ['Bazı kayıtlar kurtarılamadı. Dosyaları arşivleyip yeni bir tampon başlatabilirsin.','Some recordings could not be recovered. You can archive the files and start a new buffer.'],
   ['Kurtarma Dosyalarını Arşivle','Archive Recovery Files'],
@@ -134,6 +136,7 @@
   const prefixes=[['Güncelleme tamamlandı; tampon başlatılamadı: ','Update completed; the replay buffer could not start: '],['Tampon yeniden başlatılamadı: ','The replay buffer could not restart: '],['Dosya okunamadı: ','Could not read file: '],['Klipler silinemedi: ','Clips could not be deleted: '],['Klipler geri yüklenemedi: ','Clips could not be restored: '],['Çöp Kutusu yüklenemedi: ','Could not load Recycle Bin: '],['Ses önizlemesi açılamadı: ','Could not open audio preview: '],['Güncelleme dosyası eksik: ','Missing update file: '],['Windows Çöp Kutusu işlemi tamamlanamadı: ','Windows Recycle Bin operation failed: '],['Windows pencere yakalama açılamadı: ','Windows window capture could not be opened: '],['Etkin pencere izlenemiyor: ','The active window could not be tracked: '],['GitHub isteği tamamlanamadı. ','GitHub request failed. '],['Son denetleme: ','Last checked: '],['Konum: ','Location: '],['Silinme: ','Deleted: '],['Klip al · ','Save Clip · ']];
   prefixes.push(
    ['Ember yeniden başlatılamadı: ','Could not restart Ember. '],
+   ['Uygulama ses kaynağı kapatılamadı; yeniden denenecek: ','An application audio source could not be closed. It will be retried: '],
    ['Otomatik klip tamamlanamadı; orijinal kayıt kurtarma için korundu: ','The clip could not be saved automatically. The original recording was kept for recovery. '],
    ['Klip kaydedildi; kurtarma günlüğü temizlenemedi: ','Clip saved. The recovery journal could not be cleaned up. '],
    ['Klip kaydedildi; kurtarma onayı alınamadığı için orijinal kayıt ve sesler korundu: ','Clip saved. The original video and audio were kept because recovery could not be confirmed. '],

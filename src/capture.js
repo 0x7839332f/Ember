@@ -9,10 +9,11 @@ const {normalizeDisplays,reconcileDisplays,selectDisplay,enumerateDisplays}=requ
 const {resolveAudioSync,inputSyncOffset}=require('./audio-sync');
 const {translate}=require('./i18n');
 const recoveryManifestName=name=>/^Ember-Recovery-.*\.json$/.test(name);
+const missingInput=error=>/Input not found/i.test(String(error?.message||''));
 const gameProcess=(exe,target)=>target?exe.toLowerCase()===target.toLowerCase():/^(VALORANT.*|cs2|tf_win64|tf|quakelive.*|ddnet.*|r5apex|FortniteClient.*|Overwatch|dota2|RocketLeague|RainbowSix.*)\.exe$/i.test(exe);
 const gameName=exe=>/VALORANT/i.test(exe)?'Valorant':/^cs2/i.test(exe)?'Counter-Strike 2':/^(tf_win64|tf)\.exe$/i.test(exe)?'Team Fortress 2':/quakelive/i.test(exe)?'Quake Live':exe.replace(/\.exe$/i,'');
 class Capture extends EventEmitter{
- constructor(root,options={}){super();this.liveness=new CaptureLiveness();this.obsFaultHookReady=false;this.gameCatalog=options.gameCatalog;this.listWindows=options.listWindows||(()=>listGameWindows(path.join(__dirname,'../tools/window-watcher.exe')));this.enumerateDisplays=options.enumerateDisplays||enumerateDisplays;this.audioSyncProfile=options.audioSyncProfile||null;this.syncOffsets=resolveAudioSync(null,null);this.obs=new OBS(root);this.root=root;this.inputs=new Set();this.inputSettings=new Map();this.audio=[];this.audioSources=new Map();this.audioApps=new Map();this.audioFailures=new Map();this.audioWarningKeys=new Set();this.replaySnapshots=new Map();this.pendingAudioClaims=new Map();this.recoveryConfirmations=new Map();this.recoveryManifests=[];this.recoveryRequired=null;this.owner=this;this.dynamicAudio=false;this.audioEpoch=0;this.lastGame='Masaüstü';this.focus=null;this.running=false;this.obs.on('ReplayBufferRecoveryRequired',d=>{this.recoveryRequired=d.keepAlive?d:null;this.emit('recovery-required',d);this.emit('save-failed',new Error(d.message||'Tampon kurtarma bekliyor.'));this.refreshRecoveries().catch(()=>{});});this.obs.on('AudioSessionsChanged',()=>{if(this.running)this.refreshAudio().catch(e=>this.emit('warning',e.message));});this.obs.on('ReplayBufferSaved',d=>{this.lastSnapshot=d;this.replaySnapshots.set(d.savedReplayPath,d);while(this.replaySnapshots.size>16)this.replaySnapshots.delete(this.replaySnapshots.keys().next().value);if(d.automatic){this.automaticPreservation=this.listenerCount('automatic-replay')?new Promise((complete,fail)=>this.emit('automatic-replay',{detail:d,complete,fail})):Promise.resolve();this.automaticPreservation.catch(error=>this.emit('warning','Tampon geçmişi ham dosyada korundu: '+error.message));}else{if(this.dynamicAudio&&this.listenerCount('saved')){let resolve;const promise=new Promise(done=>resolve=done);this.pendingAudioClaims.set(d.savedReplayPath,{promise,resolve});}this.emit('saved',d.savedReplayPath);}});this.obs.on('AudioReplayWarning',d=>this.emit('warning',d.message||String(d)));this.obs.on('ReplayBufferSaveFailed',d=>this.emit('save-failed',new Error(d.message||'Klip kaydedilemedi.')));this.obs.on('engine-error',e=>this.emit('warning',e));this.obs.on('engine-stopped',()=>{const wasRunning=this.running;if(wasRunning||this.engineFault)this.markEngineFault('engine-exited',{exited:true});this.audioEpoch++;this.running=false;clearInterval(this.audioTimer);clearInterval(this.videoTimer);clearInterval(this.syncTimer);clearInterval(this.healthTimer);this.watcher?.kill();const video=this.video,stoppedSession=this.obs.session;this.video=null;if(video)video.stopped=true;if(!this.engineFault)Promise.allSettled([Promise.resolve(video?.stop()),this.automaticPreservation||Promise.resolve(),...Array.from(this.pendingAudioClaims.values(),claim=>claim.promise)]).then(()=>{if(!this.engineFault&&this.obs.session===stoppedSession)return this.obs.close().catch(()=>{});});this.inputs.clear();this.inputSettings.clear();if(wasRunning)this.emit('warning','Kayıt motoru kapandı. Tampon durdu; yeniden başlatabilirsin.');});this.attachFaultObservers();}
+ constructor(root,options={}){super();this.liveness=new CaptureLiveness();this.obsFaultHookReady=false;this.gameCatalog=options.gameCatalog;this.listWindows=options.listWindows||(()=>listGameWindows(path.join(__dirname,'../tools/window-watcher.exe')));this.enumerateDisplays=options.enumerateDisplays||enumerateDisplays;this.audioSyncProfile=options.audioSyncProfile||null;this.syncOffsets=resolveAudioSync(null,null);this.obs=new OBS(root);this.root=root;this.inputs=new Set();this.inputSettings=new Map();this.audio=[];this.audioSources=new Map();this.audioApps=new Map();this.audioFailures=new Map();this.audioWarningKeys=new Set();this.replaySnapshots=new Map();this.pendingAudioClaims=new Map();this.recoveryConfirmations=new Map();this.recoveryManifests=[];this.recoveryRequired=null;this.owner=this;this.dynamicAudio=false;this.audioEpoch=0;this.lastGame='Masaüstü';this.focus=null;this.running=false;this.obs.on('ReplayBufferRecoveryRequired',d=>{this.recoveryRequired=d.keepAlive?d:null;this.emit('recovery-required',d);this.emit('save-failed',new Error(d.message||'Tampon kurtarma bekliyor.'));this.refreshRecoveries().catch(()=>{});});this.obs.on('CaptureSourceFallback',detail=>{this.displayMethod=String(detail?.to||'wgc').slice(0,16);this.emit('display-method',this.displayMethod);});this.obs.on('AudioSessionsChanged',()=>{if(this.running)this.refreshAudio().catch(e=>this.reportAudioRefreshError(e));});this.obs.on('ReplayBufferSaved',d=>{this.lastSnapshot=d;this.replaySnapshots.set(d.savedReplayPath,d);while(this.replaySnapshots.size>16)this.replaySnapshots.delete(this.replaySnapshots.keys().next().value);if(d.automatic){this.automaticPreservation=this.listenerCount('automatic-replay')?new Promise((complete,fail)=>this.emit('automatic-replay',{detail:d,complete,fail})):Promise.resolve();this.automaticPreservation.catch(error=>this.emit('warning','Tampon geçmişi ham dosyada korundu: '+error.message));}else{if(this.dynamicAudio&&this.listenerCount('saved')){let resolve;const promise=new Promise(done=>resolve=done);this.pendingAudioClaims.set(d.savedReplayPath,{promise,resolve});}this.emit('saved',d.savedReplayPath);}});this.obs.on('AudioReplayWarning',d=>this.emit('warning',d.message||String(d)));this.obs.on('ReplayBufferSaveFailed',d=>this.emit('save-failed',new Error(d.message||'Klip kaydedilemedi.')));this.obs.on('engine-error',e=>this.emit('warning',e));this.obs.on('engine-stopped',()=>{const wasRunning=this.running;if(wasRunning||this.engineFault)this.markEngineFault('engine-exited',{exited:true});this.audioEpoch++;this.running=false;clearInterval(this.audioTimer);clearInterval(this.videoTimer);clearInterval(this.syncTimer);clearInterval(this.healthTimer);this.watcher?.kill();const video=this.video,stoppedSession=this.obs.session;this.video=null;if(video)video.stopped=true;if(!this.engineFault)Promise.allSettled([Promise.resolve(video?.stop()),this.automaticPreservation||Promise.resolve(),...Array.from(this.pendingAudioClaims.values(),claim=>claim.promise)]).then(()=>{if(!this.engineFault&&this.obs.session===stoppedSession)return this.obs.close().catch(()=>{});});this.inputs.clear();this.inputSettings.clear();if(wasRunning)this.emit('warning','Kayıt motoru kapandı. Tampon durdu; yeniden başlatabilirsin.');});this.attachFaultObservers();}
  attachFaultObservers(){if(this.obsFaultHookReady)return;this.obsFaultHookReady=true;this.obs.on('output-stopped',detail=>this.markEngineFault('output-stopped',detail));this.obs.on('ReplayEncoderFailed',detail=>this.markEngineFault('encoder-failed',detail));}
  async configure(c,bufferDir){await fs.mkdir(bufferDir,{recursive:true});}
  get displays(){return this._displays||[];}
@@ -60,7 +61,7 @@ class Capture extends EventEmitter{
  async start(c,bufferDir){
   if(this.recoveryRequired?.keepAlive)throw new Error('Önce bekleyen tamponu kurtar.');if(this.running)return;
   if(this.obs.socket?.readyState===1)await this.obs.close();
-  this.sessionId=crypto.randomUUID();this.engineFault=null;this.approvedRecoveryCheckpoint=null;this.audioEpoch++;this.health=null;this.healthObservedAt=0;this.lastSnapshot=null;this.replaySnapshots.clear();this.recoveryConfirmations.clear();this.recoveryRequired=null;this.pendingAudioClaims.clear();this.automaticPreservation=null;this.focus=null;this.syncEndpointAtStart=null;this.syncChangePending=false;this.syncOffsets=resolveAudioSync(null,null);this.lastWindow=null;this.lastGame='Masaüstü';this.activeGameExe=c.targetExe||null;this.gameMonitorId='';
+  this.sessionId=crypto.randomUUID();this.engineFault=null;this.approvedRecoveryCheckpoint=null;this.audioEpoch++;this.audioSweepAt=0;this.audioRefreshWarning=null;this.displayMethod='auto';this.health=null;this.healthObservedAt=0;this.lastSnapshot=null;this.replaySnapshots.clear();this.recoveryConfirmations.clear();this.recoveryRequired=null;this.pendingAudioClaims.clear();this.automaticPreservation=null;this.focus=null;this.syncEndpointAtStart=null;this.syncChangePending=false;this.syncOffsets=resolveAudioSync(null,null);this.lastWindow=null;this.lastGame='Masaüstü';this.activeGameExe=c.targetExe||null;this.gameMonitorId='';
   this.bufferDir=path.resolve(bufferDir);this.audioSnapshotRoot=path.join(this.bufferDir,'audio-snapshots');this.audioSignature=null;this.audioSources.clear();this.audioApps.clear();this.audioFailures.clear();await this.configure(c,bufferDir);await this.obs.launch(c,bufferDir);this.config=c;
   const o=this.obs;let scenes;for(let attempt=0;attempt<80;attempt++){try{scenes=await o.call('GetSceneList');break;}catch(e){if(attempt===79)throw e;await new Promise(r=>setTimeout(r,250));}}if(!scenes.scenes.some(s=>s.sceneName==='Klip'))await o.call('CreateScene',{sceneName:'Klip'});
   await o.call('SetCurrentProgramScene',{sceneName:'Klip'});
@@ -95,7 +96,7 @@ class Capture extends EventEmitter{
   this.watcher=spawn(path.join(__dirname,'../tools/window-watcher.exe'),[...c.targetExe?['--target-exe',c.targetExe]:[],...this.gameCatalog?.file?['--catalog',this.gameCatalog.file]:[]],{windowsHide:true,stdio:['ignore','pipe','ignore']});let tail='';
   this.watcher.on('error',e=>this.emit('warning','Etkin pencere izlenemiyor: '+e.message));
   this.watcher.stdout.on('data',b=>{tail+=b.toString();const lines=tail.split(/\r?\n/);tail=lines.pop();for(const line of lines)try{this.onFocus(JSON.parse(line)).catch(e=>this.emit('warning',e.message));}catch{}});
-  this.audioTimer=setInterval(()=>this.refreshAudio().catch(e=>this.emit('warning',e.message)),this.dynamicAudio?1000:12000);
+  this.audioTimer=setInterval(()=>this.refreshAudio().catch(e=>this.reportAudioRefreshError(e)),this.dynamicAudio?1000:12000);
   if(this.audioSyncProfile)this.syncTimer=setInterval(()=>{if(this.running)this.refreshSyncProfile().catch(e=>{if(this.running)this.emit('warning',e.message);});},1000);
   this.healthTimer=setInterval(()=>{const reason=this.liveness.check(this);if(reason)this.markEngineFault(reason);this.pollHealth().catch(()=>{});},1000);
   this.videoTimer=setInterval(()=>this.video?.check().catch(e=>this.emit('warning',e.message)),500);
@@ -149,7 +150,7 @@ class Capture extends EventEmitter{
  async refreshAudio(){
   if(this.recoveryRequired?.keepAlive)return;
   if(this.audioRefreshing){this.audioRefreshPending=true;return;}this.audioRefreshing=true;
-  try{if(await this.refreshSyncProfile()===false)return;await this.refreshAudioInputs();}finally{this.audioRefreshing=false;if(this.audioRefreshPending&&this.running){this.audioRefreshPending=false;queueMicrotask(()=>this.refreshAudio().catch(e=>this.emit('warning',e.message)));}}
+  try{if(await this.refreshSyncProfile()===false)return;await this.refreshAudioInputs();}finally{this.audioRefreshing=false;if(this.audioRefreshPending&&this.running){this.audioRefreshPending=false;queueMicrotask(()=>this.refreshAudio().catch(e=>this.reportAudioRefreshError(e)));}}
  }
  async refreshAudioInputs(){
   if(this.dynamicAudio){const epoch=this.audioEpoch;await this.refreshDynamicAudio();if(epoch===this.audioEpoch)await this.ensureBaseAudio();return;}
@@ -174,20 +175,77 @@ class Capture extends EventEmitter{
   for(const track of [1,6])await this.obs.call('SetInputMute',{inputName:track===1?'Klip Sistem Sesi':'Klip Mikrofon',inputMuted:this.config.audioEnabled?.[track]===false});
   if(epoch===this.audioEpoch)this.baseAudioKey=key;
  }
+ // Never throws. An input the engine no longer has is already retired; any other failure
+ // is retried with back-off while the remaining sources continue to be reconciled.
+ async retireAudioSource(key,item,now=Date.now(),epoch=this.audioEpoch){
+  if(now<(item.retireAfter||0))return false;
+  await this.obs.call('DetachAudioReplay',{inputName:item.inputName}).catch(()=>{});
+  try{await this.obs.call('RemoveInput',{inputName:item.inputName});}
+  catch(error){
+   if(epoch!==this.audioEpoch)return false;
+   if(!missingInput(error)){
+    item.retireAttempts=(item.retireAttempts||0)+1;item.retireAfter=now+Math.min(30000,2500*2**Math.min(item.retireAttempts-1,4));
+    if(item.retireAttempts===1)this.emit('warning','Uygulama ses kaynağı kapatılamadı; yeniden denenecek: '+error.message);
+    return false;
+   }
+  }
+  if(epoch!==this.audioEpoch)return false;
+  this.inputSettings.delete(item.inputName);if(this.audioSources.get(key)===item)this.audioSources.delete(key);return true;
+ }
+ // Every 30 seconds compare our bookkeeping with the engine: forget sources the engine no
+ // longer has, and close process-audio inputs nothing refers to. Either kind would otherwise
+ // survive until the buffer restarts, each holding a capture thread and a loopback stream.
+ async sweepAudioSources(wanted,now=Date.now(),epoch=this.audioEpoch){
+  if(now<(this.audioSweepAt||0))return;this.audioSweepAt=now+30000;
+  // Only a real inventory may contradict our bookkeeping; anything else is not evidence.
+  let inputs;try{inputs=(await this.obs.call('GetInputList'))?.inputs;}catch{return;}
+  if(epoch!==this.audioEpoch||!Array.isArray(inputs))return;
+  const present=new Set(inputs.map(input=>input.inputName)),tracked=new Set(),pending=new Set();
+  for(const [key,item]of Array.from(this.audioSources)){if(present.has(item.inputName))tracked.add(item.inputName);else{this.audioSources.delete(key);this.inputSettings.delete(item.inputName);}}
+  for(const {pid}of wanted.values())pending.add('Klip Uygulama '+pid);
+  for(const name of present){
+   if(!/^Klip Uygulama \d+$/.test(name)||tracked.has(name)||pending.has(name))continue;
+   await this.obs.call('DetachAudioReplay',{inputName:name}).catch(()=>{});
+   await this.obs.call('RemoveInput',{inputName:name}).catch(()=>{});
+   if(epoch!==this.audioEpoch)return;this.inputSettings.delete(name);
+  }
+ }
+ // The refresh runs every second; a persistent failure must not raise a warning every second.
+ reportAudioRefreshError(error){
+  const message=String(error?.message||error),now=Date.now();
+  if(this.audioRefreshWarning?.message===message&&now-this.audioRefreshWarning.at<60000)return;
+  this.audioRefreshWarning={message,at:now};this.emit('warning',message);
+ }
  async refreshDynamicAudio(){
-  const epoch=this.audioEpoch;const result=await this.obs.call('ListAudioSessions',{excludedProcessId:process.pid}),seen=new Set(),now=Date.now();if(epoch!==this.audioEpoch)return;
+  const epoch=this.audioEpoch;const result=await this.obs.call('ListAudioSessions',{excludedProcessId:process.pid}),wanted=new Map(),now=Date.now();if(epoch!==this.audioEpoch)return;
   for(const session of this.config.autoAudio===false?[]:result.sessions||[]){
    const identity=String(session.exePath||session.id||session.name).toLowerCase(),id='app:'+crypto.createHash('sha256').update(identity).digest('hex').slice(0,16);
    this.audioApps.set(id,{track:id,id,name:session.name||path.basename(session.exePath||'Uygulama'),exe:session.exePath,lastSeen:now});
-   for(const pid of session.roots||[session.processId]){if(!Number.isInteger(pid)||pid<=0||pid===process.pid)continue;const key=id+':'+pid;seen.add(key);if(this.audioSources.has(key)||now<(this.audioFailures.get(key)?.next||0))continue;
-    const inputName='Klip Uygulama '+pid;try{
-     await this.ensureInput(inputName,'ember_process_audio_capture',{target_process_id:pid});if(epoch!==this.audioEpoch)return;await this.obs.call('SetInputAudioTracks',{inputName,inputAudioTracks:Object.fromEntries([1,2,3,4,5,6].map(n=>[n,false]))});
-     await this.obs.call('AttachAudioReplay',{inputName,id,name:session.name||'Uygulama',processId:pid,retentionSeconds:Math.min(360,this.config.duration+60),bufferDir:path.join(this.bufferDir,'application-audio')});
-     if(epoch!==this.audioEpoch)return;this.audioSources.set(key,{inputName,id,pid});this.audioFailures.delete(key);
-    }catch(error){if(epoch!==this.audioEpoch)return;const previous=this.audioFailures.get(key),attempt=(previous?.attempt||0)+1;this.audioFailures.set(key,{attempt,next:now+Math.min(30000,2500*2**Math.min(attempt-1,4))});if(!previous)this.emit('warning',(session.name||'Uygulama')+' ayrı ses izi başlatılamadı; birleşik ses korunuyor: '+error.message);}
+   for(const pid of session.roots||[session.processId]){if(!Number.isInteger(pid)||pid<=0||pid===process.pid)continue;wanted.set(id+':'+pid,{id,pid,name:session.name||'Uygulama'});}
+  }
+  // Retire sources before creating new ones. Input names derive from the process ID, so a
+  // reused ID must never inherit the previous application's capture, and one source that
+  // cannot be retired must never keep the others (or their capture threads) alive.
+  for(const [key,item]of Array.from(this.audioSources)){if(wanted.has(key))continue;await this.retireAudioSource(key,item,now,epoch);if(epoch!==this.audioEpoch)return;}
+  for(const [key,{id,pid,name}]of wanted){
+   if(this.audioSources.has(key)||now<(this.audioFailures.get(key)?.next||0))continue;
+   const inputName='Klip Uygulama '+pid;
+   // The previous owner of this process ID is still being retired; try again next round.
+   if(Array.from(this.audioSources.values()).some(source=>source.inputName===inputName))continue;
+   try{
+    await this.ensureInput(inputName,'ember_process_audio_capture',{target_process_id:pid});if(epoch!==this.audioEpoch)return;await this.obs.call('SetInputAudioTracks',{inputName,inputAudioTracks:Object.fromEntries([1,2,3,4,5,6].map(n=>[n,false]))});
+    await this.obs.call('AttachAudioReplay',{inputName,id,name,processId:pid,retentionSeconds:Math.min(360,this.config.duration+60),bufferDir:path.join(this.bufferDir,'application-audio')});
+    if(epoch!==this.audioEpoch)return;this.audioSources.set(key,{inputName,id,pid});this.audioFailures.delete(key);
+   }catch(error){
+    if(epoch!==this.audioEpoch)return;
+    // An input the engine no longer has must be created again, not reconfigured.
+    if(missingInput(error))this.inputSettings.delete(inputName);
+    const previous=this.audioFailures.get(key),attempt=(previous?.attempt||0)+1;this.audioFailures.set(key,{attempt,next:now+Math.min(30000,2500*2**Math.min(attempt-1,4))});if(!previous)this.emit('warning',name+' ayrı ses izi başlatılamadı; birleşik ses korunuyor: '+error.message);
    }
   }
-  if(epoch!==this.audioEpoch)return;for(const [key,item]of this.audioSources)if(!seen.has(key)){await this.obs.call('DetachAudioReplay',{inputName:item.inputName});await this.obs.call('RemoveInput',{inputName:item.inputName});this.inputSettings.delete(item.inputName);this.audioSources.delete(key);}
+  if(epoch!==this.audioEpoch)return;
+  await this.sweepAudioSources(wanted,now,epoch);if(epoch!==this.audioEpoch)return;
+  const seen=new Set(wanted.keys());
   for(const [id,app]of this.audioApps)if(now-app.lastSeen>(this.config.duration+60)*1000&&!Array.from(this.audioSources.values()).some(source=>source.id===id))this.audioApps.delete(id);
   this.audio=Array.from(this.audioApps.values()).sort((a,b)=>a.name.localeCompare(b.name));const visible=this.audio.map(({track,id,name,exe})=>({track,id,name,exe})),signature=JSON.stringify(visible);if(signature!==this.audioSignature){this.audioSignature=signature;this.emit('audio',visible);}for(const key of this.audioFailures.keys())if(!seen.has(key))this.audioFailures.delete(key);
   const warningKeys=new Set();for(const warning of result.warnings||[]){const message=typeof warning==='string'?warning:warning.message||JSON.stringify(warning);warningKeys.add(message);if(!this.audioWarningKeys.has(message))this.emit('warning',message);}this.audioWarningKeys=warningKeys;
