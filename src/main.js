@@ -20,7 +20,7 @@ const {assertClipSource}=require('./clip-source');
 const {ClipMetadata}=require('./clip-metadata');
 const {TimelinePreviews}=require('./timeline');
 const {Updates,healthAckPath}=require('./updates');
-const {captureSettingsChanged}=require('./settings-policy');
+const {captureSettingsChanged,preserveBeforeUpdate}=require('./settings-policy');
 const {translate}=require('./i18n');
 const updateConfig=require('./update-config.json');
 const {updateLaunchContext,completeUpdateStartup,readInstallHistory}=require('./update-session');
@@ -79,6 +79,7 @@ defaults.language='tr';
 defaults.qualityMode='quality';defaults.videoBitrate=60;
 defaults.notificationVolume=75;defaults.notificationSound='ember';
 defaults.showCaptureHealth=false;
+defaults.saveBeforeUpdate=true;
 defaults.monitorId='';defaults.followGameMonitor=false;
 const recovery=new RecoveryController({getCapture:()=>capture,isSaving:()=>saving||busy||deleting,save,onChange:()=>status('')});
 const recoveryExit=new RecoveryExitGuard({getCapture:()=>capture,waitForOperations,confirmDiscard:()=>confirmRecoveryDiscard(restartRequested)});
@@ -138,7 +139,7 @@ async function applyUpdate(){
  const captureWasRunning=!!capture.running;let helperStarted=false;updating=true;return trackOperation(async()=>{try{
   await assertExternalLibrary();
   const installation=await refreshInstallHistory();if(installation?.status==='installing')throw new Error('Başka bir güncelleme işlemi sürüyor.');updates.update({installPhase:'verifying'});const plan=await updates.prepareInstall({parentPid:process.pid,language:state.language,showProgress:true});
-  if(capture.running){updates.update({installPhase:'preserving-buffer'});const clips=await updateMediaScope.run(true,()=>saveClipFile());status('Güncelleme öncesi tampon klip olarak korundu.',{clips});}
+  if(preserveBeforeUpdate(state,capture.running)){updates.update({installPhase:'preserving-buffer'});const clips=await updateMediaScope.run(true,()=>saveClipFile());status('Güncelleme öncesi tampon klip olarak korundu.',{clips});}
   await assertExternalLibrary();updates.update({installPhase:'stopping-capture'});await capture.stop();updates.update({installPhase:'waiting-exit'});
   await new Promise((resolve,reject)=>{const child=spawn(plan.helperPath,plan.args,{cwd:path.dirname(plan.helperPath),detached:true,windowsHide:false,stdio:'ignore'});child.once('error',reject);child.once('spawn',()=>{helperStarted=true;child.unref();resolve();});});
   app.quit();return updates.state();

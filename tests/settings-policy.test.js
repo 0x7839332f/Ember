@@ -4,3 +4,18 @@ test('notification selection and volume remain adjustable while replay is active
 test('optional recording health can be changed without restarting capture',()=>{assert.equal(captureSettingsChanged({showCaptureHealth:false},{showCaptureHealth:true}),false);});
 test('desktop monitor and game-monitor-follow preferences require a stopped buffer',()=>{const before={monitorId:'',followGameMonitor:false};assert.equal(captureSettingsChanged(before,{...before,monitorId:'display-id'}),true);assert.equal(captureSettingsChanged(before,{...before,followGameMonitor:true}),true);});
 test('capture format, target and destination changes require a stopped encoder',()=>{const before={mode:'auto',duration:120,resolution:'1920x1080',targetExe:'',folder:'C:\\clips'};for(const [key,value]of Object.entries({mode:'game',duration:180,resolution:'2560x1440',targetExe:'other.exe',folder:'D:\\clips'}))assert.equal(captureSettingsChanged(before,{...before,[key]:value}),true,key);assert.equal(captureSettingsChanged(before,{...before}),false);});
+
+test('saving the replay before an update is optional, on by default and changes without restarting capture',()=>{
+ const {preserveBeforeUpdate}=require('../src/settings-policy');
+ assert.equal(preserveBeforeUpdate({},true),true,'older settings files keep the previous behaviour');
+ assert.equal(preserveBeforeUpdate({saveBeforeUpdate:true},true),true);
+ assert.equal(preserveBeforeUpdate({saveBeforeUpdate:false},true),false);
+ assert.equal(preserveBeforeUpdate({saveBeforeUpdate:true},false),false,'nothing to save while the buffer is stopped');
+ assert.equal(captureSettingsChanged({saveBeforeUpdate:true},{saveBeforeUpdate:false}),false);
+ const fs=require('node:fs'),path=require('node:path'),root=path.join(__dirname,'..');
+ const main=fs.readFileSync(path.join(root,'src/main.js'),'utf8'),html=fs.readFileSync(path.join(root,'src/ui-template.html'),'utf8');
+ assert.match(main,/defaults\.saveBeforeUpdate=true;/);
+ assert.match(main,/if\(preserveBeforeUpdate\(state,capture\.running\)\)\{updates\.update\(\{installPhase:'preserving-buffer'\}\)/);
+ const panel=html.slice(html.indexOf('id="sk-settings-updates"'),html.indexOf('id="sk-settings-audio"'));
+ assert.match(panel,/<input type="checkbox" data-setting="saveBeforeUpdate" id="sk-save-before-update">/);
+});
