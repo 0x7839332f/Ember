@@ -29,7 +29,7 @@ function tokenFor(source,mode,range){return crypto.createHash('sha256').update(J
 async function prepare(options,deps){
  requireDependencies(deps);const {clip,start,end,mode='precise',targetMB}=options||{};validClip(clip);
  if(mode==='share'&&!SHARE_LIMITS.has(targetMB))throw new Error('Geçersiz paylaşım boyutu.');
- if(!['fast','precise','share'].includes(mode)||!Number.isFinite(start)||!Number.isFinite(end)||start<0||end-start<.1)throw new Error('Geçersiz kesim aralığı.');
+ if(!['fast','precise','share'].includes(mode)||!Number.isFinite(start)||!Number.isFinite(end)||start<0||end-start<.1-EPSILON)throw new Error('Geçersiz kesim aralığı.');
  const stat=await sourceStat(clip.file);
  if(clip.mtime!==undefined||clip.size!==undefined)assertClipVersion(clip,stat);
  const source=sourceKey(clip.file,stat),media=await deps.probe(clip.file),video=media?.streams?.find(s=>s.codec_type==='video');
@@ -40,7 +40,7 @@ async function prepare(options,deps){
  const fullLength=requested.start===0&&Math.abs(requested.end-duration)<=EPSILON;
  const videoCopied=mode!=='share'&&(fullLength||mode==='fast');
  if(videoCopied&&!COPY_CODECS.has(video.codec_name))throw new Error('Bu video kodlaması ('+video.codec_name+') MP4 içine özgün video olarak aktarılamıyor. Kesim için Hassas modunu kullan veya kaynağı H.264, HEVC ya da AV1 olarak dönüştür.');
- let actual={...requested},packetCount=null;
+ let actual={...requested},packetCount=null,seekDelay=0;
  if(mode==='fast'&&!fullLength){
   // Decode indexed keyframes to confirm the random-access points. Retain the
   // decode-order packet indexes to bound the GOP correctly with B-frames.
@@ -54,6 +54,12 @@ async function prepare(options,deps){
   if(!first&&requested.start>EPSILON)throw new Error('Başlangıç için anahtar kare bulunamadı. Hassas modunu kullan.');
   const firstIndex=requested.start===0?0:first?.index??0,lastIndex=last?.index??packets.length;
   actual.start=round(Math.max(0,first?.time??0));actual.end=round(Math.min(duration,last?.time??duration));packetCount=lastIndex-firstIndex;
+  // FFmpeg seeks an MP4 by decode time shifted by the first frame's reorder delay. A keyframe whose own
+  // delay is a tick shorter is indexed just after its displayed time, so seeking to that time would land
+  // one GOP early. Seek past the difference and shift the output by the same amount, so the cut starts
+  // on the planned keyframe at zero and stays in sync with the audio.
+  const delay=packet=>Number(packet?.pts_time)-Number(packet?.dts_time),late=delay(packets[0])-delay(packets[firstIndex]);
+  if(actual.start>0&&late>0)seekDelay=round(late);
   if(packetCount<=0||actual.end-actual.start<.1)throw new Error('Geçerli hızlı kesim aralığı bulunamadı. Hassas modunu kullan.');
   // Leading pictures of an open GOP may depend on frames outside the range.
   // Do not silently export a corrupt or differently timed "lossless" result.
@@ -65,7 +71,7 @@ async function prepare(options,deps){
  if(sourceKey(clip.file,await sourceStat(clip.file))!==source)throw new Error('Klip değişti; aralığı yeniden hazırla.');
  const share=mode==='share'?sharePlan(targetMB,range.duration,video,media.streams.some(s=>s.codec_type==='audio')):null;
  const plan={mode,requestedRange:{...requested,duration:round(requested.end-requested.start)},range,videoCopied,fullLength,...share?{share}:{},token:tokenFor(source,mode+(share?':'+targetMB:''),range)};
- return{plan,media,video,source,packetCount};
+ return{plan,media,video,source,packetCount,seekDelay};
 }
 
 /** Plan before showing an export confirmation. Fast ranges enclose the request.
@@ -122,11 +128,11 @@ async function exportClip(options,deps){
  const share=plan.share,independent=!share&&prepared.media.format?.tags?.ember_audio_layout==='separate',audio=share?shareAudio(effectiveClip,tracks,volumes):audioOutput(effectiveClip,tracks,volumes,{alignTimeline:true,independent}),selected=audioSelection(effectiveClip,tracks),directory=await outputDirectory(folder,clip.game),temp=path.join(directory,'.'+crypto.randomUUID()+'.mp4');
  try{
   const args=['-v','error','-n'];
-  if(plan.range.start>0)args.push('-ss',String(plan.range.start));
+  if(plan.range.start>0)args.push('-ss',String(round(plan.range.start+prepared.seekDelay)));
   args.push('-noautorotate','-i',clip.file);
   if(!plan.fullLength)args.push('-t',String(plan.range.duration));
   args.push('-map','0:v:0',...audio.args,'-map_metadata','0','-map_metadata:s:v:0','0:s:v:0','-map_chapters','-1');
-  if(plan.videoCopied){args.push('-c:v','copy');if(prepared.packetCount!==null)args.push('-frames:v',String(prepared.packetCount));}
+  if(plan.videoCopied){args.push('-c:v','copy');if(prepared.packetCount!==null)args.push('-frames:v',String(prepared.packetCount));if(prepared.seekDelay)args.push('-output_ts_offset',String(prepared.seekDelay));}
   else if(share){const k=share.videoKbps;if(share.height<(Number(video.height)||0))args.push('-vf','scale=-2:'+share.height+':flags=lanczos');args.push('-c:v','h264_nvenc','-preset','p6','-tune','hq','-rc','cbr','-b:v',k+'k','-maxrate',k+'k','-bufsize',(2*k)+'k','-profile:v','high','-pix_fmt','yuv420p','-fps_mode','passthrough');}
   else args.push(...(deps.videoEncoderArgs||defaultEncoder(video)),'-fps_mode','passthrough');
   if(audio.names.length){args.push('-c:a','aac','-b:a',share?share.audioKbps+'k':'256k');audio.names.forEach((title,index)=>{

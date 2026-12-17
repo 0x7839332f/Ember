@@ -36,6 +36,23 @@ test('fast cut excludes the next GOP including reordered B-frames, retaining ori
  const audio=output.media.streams.filter(s=>s.codec_type==='audio');assert.equal(audio.length,3);assert.equal(audio[0].disposition.default,1);assert(audio.slice(1).every(s=>s.disposition.default===0));
  assert(rms(await pcm(output.file,2))<.00001);assert(rms(await pcm(output.file,0))>.03);assert(rms(await pcm(output.file,1))>.03);assert.equal(await digest(clip.file),originalHash);
 });
+test('fast cut starts on the planned keyframe when its decode delay differs slightly from the first frame',async()=>{
+ // Real recordings can round one keyframe's decode delay a tick shorter than the first frame's. The MP4 seek
+ // index is shifted by the first delay, so seeking to the exact keyframe time used to land one GOP early.
+ const file=path.join(directory,'jitter.mp4');
+ await run('ffmpeg',['-v','error','-n','-f','lavfi','-i','testsrc2=size=160x90:rate=10:duration=6','-f','lavfi','-i','sine=frequency=440:sample_rate=48000:duration=6','-c:v','libx264','-preset','ultrafast','-g','10','-keyint_min','10','-sc_threshold','0','-bf','0','-video_track_timescale','16000','-c:a','aac',path.join(directory,'even.mp4')]);
+ await run('ffmpeg',['-v','error','-n','-i',path.join(directory,'even.mp4'),'-map','0','-c','copy','-bsf:v',"setts=pts=PTS:dts=DTS-272+if(gte(N\\,30)\\,16\\,0)",'-video_track_timescale','16000',file]);
+ const source=await packets(file),delay=packet=>Math.round((packet.pts_time-packet.dts_time)*1000);assert.equal(delay(source[0]),17);assert.equal(delay(source[30]),16);
+ const jitter={...clip,id:file,file,name:'jitter',tracks:1,audio:[clip.audio[0]]};
+ for(const [start,end,first,last]of [[1.2,2.5,10,30],[3.2,4.5,30,50],[4,5,40,50],[5.5,6,50,60]]){
+  const output=await exportClip({clip:jitter,start,end,mode:'fast',tracks:[0],name:'jitter-cut',folder:directory},deps);
+  const cut=await packets(output.file);assert.deepEqual(cut.map(p=>p.data_hash),source.slice(first,last).map(p=>p.data_hash),start+'-'+end);assert(cut.every((p,i)=>Math.abs(p.pts_time-i/10)<.002),'the first frame stays at zero');assert.deepEqual([output.range.start,output.range.end],[first/10,last/10]);
+ }
+});
+test('the shortest selectable range is accepted despite floating point rounding',async()=>{
+ assert(.3-.2<.1);const plan=await planClipExport({clip,start:.2,end:.3,mode:'fast'},deps);assert.deepEqual(plan.range,{start:0,end:2,duration:2});
+ await assert.rejects(planClipExport({clip,start:5.8,end:5.89,mode:'fast'},deps),/Geçersiz kesim/);
+});
 test('precise cut starts on the requested frame without changing geometry or cadence',async()=>{
  const output=await exportClip({clip,start:2.3,end:3.4,mode:'precise',tracks:[0],name:'precise',folder:directory},deps),video=output.media.streams.find(s=>s.codec_type==='video');
  assert.equal(output.videoCopied,false);assert.deepEqual(output.range,{start:2.3,end:3.4,duration:1.1});assert.equal(video.width,160);assert.equal(video.height,90);assert.equal(video.sample_aspect_ratio,'1:1');assert.equal(video.nb_frames,'11');assert.equal(video.avg_frame_rate,'10/1');assert.equal(Number(video.duration),1.1);
