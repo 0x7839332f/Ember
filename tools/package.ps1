@@ -21,12 +21,17 @@ try {
     '^/engine/(?!obs(?:/|$))',
     '^/src/ui-template\.html$',
     '^/tools/(build-deps|native-capture/build|native-capture/smoke-buffer)(?:/|$)',
-    '^/tools/(build-ui\.js|package\.ps1|bootstrap-runtime\.ps1|sign-release\.js|build-installer\.ps1)$',
+    '^/tools/(build-ui\.js|package\.ps1|verify-package\.js|bootstrap-runtime\.ps1|sign-release\.js|build-installer\.ps1)$',
     '^/tools/installer(?:/|$)',
     '^/tools/native-capture/KlipHeadlessSmoke\.exe$',
     '^/engine/obs/bin/64bit/(obs64\.exe|obs-frontend-api\.dll|Qt6[^/]*\.dll)$',
-    '^/engine/obs/obs-plugins/64bit/(?!(win-capture|win-wasapi|obs-nvenc|obs-ffmpeg)\.dll$)',
-    '^/engine/obs/data/obs-plugins/(?!(win-capture|win-wasapi|obs-nvenc|obs-ffmpeg)(?:/|$))'
+    # OBS 33 keeps every module under core/. The engine opens four of them by name;
+    # obs-plugins/ is only the older stock layout that prepare-capture-runtime.ps1 copies from.
+    '^/engine/obs/obs-plugins(?:/|$)',
+    '^/engine/obs/data/(obs-plugins|obs-scripting)(?:/|$)',
+    '^/engine/obs/data/obs-studio/(?!(authors|license)(?:/|$))',
+    '^/engine/obs/core/(?!(win-capture|win-wasapi|obs-nvenc|obs-ffmpeg)(?:/|$))',
+    '^/engine/obs/.*\.pdb$'
   ) -join '|'
   $packager=Join-Path $projectRoot 'tools/build-deps/npm-lock/node_modules/@electron/packager/bin/electron-packager.mjs'
   if(-not (Test-Path -LiteralPath $packager)){$packager=Join-Path $projectRoot 'node_modules/@electron/packager/bin/electron-packager.mjs'}
@@ -45,4 +50,6 @@ try {
     if(-not(Test-Path -LiteralPath (Join-Path $captureRoot "bin/64bit/$runtime"))){throw "Packaged app-local runtime missing: $runtime"}
   }
   foreach($helper in @('update-install.exe','github/gh.exe','window-watcher.exe','recycle-bin.exe')){if(-not(Test-Path -LiteralPath (Join-Path $packagedRoot "resources/app/tools/$helper"))){throw "Packaged helper missing: $helper"}}
+  node tools/verify-package.js $packagedRoot
+  if ($LASTEXITCODE -ne 0) { throw 'Packaged runtime verification failed' }
 } finally { Pop-Location }

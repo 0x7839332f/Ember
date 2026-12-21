@@ -52,7 +52,7 @@ Ember arka planda pencere açmadan bir [libobs](https://github.com/obsproject/ob
 |---|---|
 | İşletim sistemi | Windows 10 veya Windows 11, x64 (Ember'ın kendi seslerini kayıttan ayırmak için Windows 11 veya Windows 10 build 20348+) |
 | Ekran kartı | NVENC destekli NVIDIA ekran kartı ve güncel sürücü |
-| Disk | Uygulama için ~1 GB, artı klipler için yer |
+| Disk | Uygulama için ~700 MB, artı klipler için yer |
 
 AMD ve Intel kodlayıcıları henüz desteklenmiyor.
 

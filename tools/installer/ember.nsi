@@ -187,6 +187,13 @@ Section "$(Installing)"
  Call RequireClosed
  SetOutPath "$INSTDIR"
  SetOverwrite on
+ ; Installing over an older Ember must not leave engine files this version no
+ ; longer ships: they waste space and the new uninstaller would not know them.
+ ${If} ${FileExists} "$INSTDIR\Ember.exe"
+  RMDir /r "$INSTDIR\resources\app\engine\obs\core"
+  RMDir /r "$INSTDIR\resources\app\engine\obs\data"
+  Delete "$INSTDIR\resources\app\engine\obs\bin\64bit\*.pdb"
+ ${EndIf}
  File /r "${RUNTIME}\*.*"
  System::Call 'ole32::CoCreateGuid(g .r0) i.r1'
  ${If} $1 != 0

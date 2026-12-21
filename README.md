@@ -52,7 +52,7 @@ Ember runs a headless [libobs](https://github.com/obsproject/obs-studio) engine 
 |---|---|
 | OS | Windows 10 or Windows 11, x64 (keeping Ember's own sounds out of recordings needs Windows 11 or Windows 10 build 20348+) |
 | GPU | NVIDIA GPU with NVENC and a current driver |
-| Disk | ~1 GB for the app, plus space for your clips |
+| Disk | ~700 MB for the app, plus space for your clips |
 
 AMD and Intel encoders are not supported yet.
 
