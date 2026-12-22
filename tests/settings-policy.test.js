@@ -13,9 +13,9 @@ test('saving the replay before an update is optional, on by default and changes 
  assert.equal(preserveBeforeUpdate({saveBeforeUpdate:true},false),false,'nothing to save while the buffer is stopped');
  assert.equal(captureSettingsChanged({saveBeforeUpdate:true},{saveBeforeUpdate:false}),false);
  const fs=require('node:fs'),path=require('node:path'),root=path.join(__dirname,'..');
- const main=fs.readFileSync(path.join(root,'src/main.js'),'utf8'),html=fs.readFileSync(path.join(root,'src/ui-template.html'),'utf8');
- assert.match(main,/defaults\.saveBeforeUpdate=true;/);
- assert.match(main,/if\(preserveBeforeUpdate\(state,capture\.running\)\)\{updates\.update\(\{installPhase:'preserving-buffer'\}\)/);
+ const html=fs.readFileSync(path.join(root,'src/ui-template.html'),'utf8');
+ assert.equal(require('../src/main/settings').defaultSettings(root).saveBeforeUpdate,true);
+ assert.match(fs.readFileSync(path.join(root,'src/main/update-flow.js'),'utf8'),/if\(preserveBeforeUpdate\(ctx\.state,ctx\.capture\.running\)\)\{updates\.update\(\{installPhase:'preserving-buffer'\}\)/);
  const panel=html.slice(html.indexOf('id="sk-settings-updates"'),html.indexOf('id="sk-settings-audio"'));
  assert.match(panel,/<input type="checkbox" data-setting="saveBeforeUpdate" id="sk-save-before-update">/);
 });
