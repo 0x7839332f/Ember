@@ -20,8 +20,8 @@ test('first start writes default settings, binds F8, shows the window and leaves
  assert.equal(saved.folder,h.folder);assert.equal(saved.storage,'disk');assert.equal(saved.hotkey,'F8');assert.equal(saved.language,'tr');assert.equal(saved.duration,120);assert.equal(saved.saveBeforeUpdate,true);
  assert(h.shortcuts.has('F8'));assert.equal(h.window.isVisible(),true);assert.equal(h.tray.tooltip,'Ember');assert.equal(h.capture.running,false);
  const init=await h.call('init');
- assert.deepEqual(Object.keys(init).sort(),['captureSource','clips','engineRecovery','focus','projectTransfers','recordingHealth','recovery','settings']);
- assert.equal(init.settings.folder,h.folder);assert.deepEqual(init.clips,[]);assert.equal(init.recovery.count,0);assert.equal(init.engineRecovery.pending,false);assert.equal(init.captureSource,'game');
+ assert.deepEqual(Object.keys(init).sort(),['buffered','captureSource','clips','engineRecovery','focus','projectTransfers','recordingHealth','recovery','running','settings']);
+ assert.equal(init.settings.folder,h.folder);assert.deepEqual(init.clips,[]);assert.equal(init.recovery.count,0);assert.equal(init.engineRecovery.pending,false);assert.equal(init.captureSource,'game');assert.equal(init.running,false);assert.equal(init.buffered,0);
 });
 
 test('auto start opens the buffer in the app data buffer folder',async t=>{

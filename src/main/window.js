@@ -8,6 +8,11 @@ const {shouldStartHidden}=require('../startup');
 
 const SRC=path.join(__dirname,'..');
 const DEVICE_LOGIN=new Set(['https://github.com/login/device','https://github.com/login/device/']);
+// The new interface (src/ui) opens only with --new-ui or EMBER_NEW_UI=1 while
+// it is being built; the old one stays the default.
+function interfacePage({argv=process.argv,env=process.env}={}){
+ return argv.includes('--new-ui')||env.EMBER_NEW_UI==='1'?path.join(SRC,'ui','index.html'):path.join(SRC,'index.html');
+}
 
 function functions(ctx){
  function showMainWindow(){const win=ctx.win;if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus();}}
@@ -49,7 +54,7 @@ function functions(ctx){
   const {BrowserWindow}=ctx.electron;
   const win=ctx.win=new BrowserWindow({width:1280,height:800,minWidth:850,minHeight:650,show:!ctx.updateContext&&(ctx.revealRequested||!shouldStartHidden(ctx.state,ctx.process.argv)),backgroundColor:'#19171d',frame:false,title:'Ember',icon:path.join(SRC,'icon.ico'),autoHideMenuBar:true,webPreferences:{preload:path.join(SRC,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   win.webContents.setWindowOpenHandler(({url})=>{if(DEVICE_LOGIN.has(url))ctx.shell.openExternal(url).catch(error=>ctx.status(error.message));return{action:'deny'};});
-  const page=path.join(SRC,'index.html');
+  const page=interfacePage({argv:ctx.process.argv,env:ctx.process.env});
   win.webContents.on('will-navigate',(e,url)=>{if(url!==pathToFileURL(page).href)e.preventDefault();});
   await win.loadFile(page);
  }
@@ -68,4 +73,4 @@ function register(ctx){
  ctx.handle('window',action=>ctx.windowAction(action));
 }
 
-module.exports={functions,register};
+module.exports={interfacePage,functions,register};

@@ -23,7 +23,8 @@ function functions(ctx){
  // Everything the window needs to draw its first screen.
  async function initialState(){
   const {capture}=ctx;
-  return{engineRecovery:ctx.engineRecovery.state(),focus:{game:capture.lastGame,isGame:!!capture.focus},captureSource:capture.video?.method||'game',settings:await ctx.notificationSounds.settings(ctx.state),clips:[],recovery:ctx.recovery.state(),recordingHealth:ctx.recordingHealth.read(capture),projectTransfers:ctx.projectTransfers.list()};
+  const running=!!capture.running,buffered=running?Math.min(ctx.state.duration,Math.floor((Date.now()-capture.started)/1000)):0;
+  return{running,buffered,engineRecovery:ctx.engineRecovery.state(),focus:{game:capture.lastGame,isGame:!!capture.focus},captureSource:capture.video?.method||'game',settings:await ctx.notificationSounds.settings(ctx.state),clips:[],recovery:ctx.recovery.state(),recordingHealth:ctx.recordingHealth.read(capture),projectTransfers:ctx.projectTransfers.list()};
  }
  return{handle,initialState};
 }
