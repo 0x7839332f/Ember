@@ -7,7 +7,7 @@ import {t} from '../lib/i18n.js';
 import {useStore,setState,getState} from '../lib/store.js';
 import {gameList} from '../lib/library.js';
 import {duration} from '../lib/format.js';
-import {takeClip,toggleRecording,loadTrash} from '../lib/actions.js';
+import {takeClip,toggleRecording,loadTrash,retryPicture} from '../lib/actions.js';
 
 const SCREENS=[['clips','Film','nav.clips'],['editor','Scissors','nav.editor'],['settings','Settings','nav.settings']];
 
@@ -15,7 +15,7 @@ export function go(screen,filter={}){
  const state=getState();
  // The editor opens the newest clip; the player shows what to do if there is none.
  if(screen==='editor'){const newest=[...state.clips].sort((a,b)=>b.mtime-a.mtime)[0];setState({screen:'player',player:{id:newest?.id||'',mode:'edit',panel:null},selection:new Set(),overlay:null});return;}
- setState({screen,selection:new Set(),overlay:null,filter:{...state.filter,game:'',tag:'',favorites:false,query:'',...filter}});
+ setState({screen,selection:new Set(),overlay:null,filter:{...state.filter,game:'',tag:'',favorites:false,query:'',olderThan:0,...filter}});
  if(screen==='trash')loadTrash();
 }
 
@@ -47,12 +47,12 @@ export function Sidebar(){
 export function RecordBlock(){
  const {native,settings}=useStore(state=>({native:state.native,settings:state.settings}));
  const length=Number(settings.duration)||120,held=Math.min(length,Math.max(0,Number(native.buffered)||0)),hotkey=settings.hotkey||'F8';
- const recovering=!!native.engineRecovery?.pending,stalled=native.running&&native.recordingHealth?.state==='stalled';
+ const health=native.recordingHealth?.state,recovering=!!native.engineRecovery?.pending,stalled=native.running&&(health==='stalled'||health==='suspended');
  const focus=native.focus||{},inGame=!!focus.isGame&&!!focus.game;
  let title,sub,color='var(--ember)';
  if(recovering){title=t('rec.recovering');sub='';color='var(--warn)';}
  else if(!native.running){title=t('rec.stopped');sub=t('rec.stoppedHint',{time:duration(length)});}
- else if(stalled){title=t('rec.problem');sub=inGame?focus.game:t('rec.title.desktop');color='var(--warn)';}
+ else if(stalled){title=t('rec.problem');sub=health==='suspended'&&inGame?t('rec.minimised',{game:focus.game}):inGame?focus.game:t('rec.title.desktop');color='var(--warn)';}
  else{title=inGame?focus.game:t('rec.title.desktop');sub=inGame||settings.mode==='screen'?t('rec.recording'):t('rec.waiting');}
  const lit=native.running?Math.round(held/length*40):0;
  return html`<section class="rec" aria-label=${t('rec.heldLabel',{time:duration(held)})}>
@@ -64,7 +64,9 @@ export function RecordBlock(){
    <${Ticks} lit=${lit} color=${color} label=${t('rec.heldLabel',{time:duration(held)})}/>
    <div class="rec-scale num"><span>${t('rec.held',{time:duration(held)})}</span><span>${duration(length)}</span></div>
   </div>
-  ${native.running
+  ${native.running&&stalled
+   ?html`<${Button} size="lg" wide onClick=${retryPicture}>${t('rec.retry')}<//>`
+   :native.running
    ?html`<${Button} kind="pri" size="lg" wide kbd=${hotkey} disabled=${native.saving||recovering} onClick=${takeClip}>${native.saving?t('rec.saving'):t('rec.clip')}<//>`
    :html`<${Button} kind="pri" size="lg" wide icon="Play" disabled=${recovering} onClick=${()=>toggleRecording()}>${t('rec.start')}<//>`}
  </section>`;

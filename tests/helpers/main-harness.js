@@ -46,7 +46,11 @@ function fakeExecFile(file,args,options,callback){
   if(tool==='recycle-bin.exe'){const request=JSON.parse(body||'{}');current?.trashRequests.push(request);const data=request.action==='list'?(current?.trashRows||[]):null;callback?.(null,JSON.stringify({data}),'');return;}
   callback?.(new Error('unexpected tool '+tool),'','');
  });};
- if(tool==='powershell.exe'){setImmediate(()=>{current?.clipboard.push({args:[...args],file:options?.env?.EMBER_CLIPBOARD_FILE});callback?.(null,'','');});return child;}
+ if(tool==='powershell.exe'){setImmediate(()=>{
+  // Two PowerShell jobs exist: putting a file on the clipboard and listing microphones.
+  if(String(args.at(-1)).includes('MMDevices')){current?.microphoneRequests.push(args);if(current?.microphoneError)callback?.(new Error(current.microphoneError),'','');else callback?.(null,JSON.stringify(current?.microphoneRows??[]),'');return;}
+  current?.clipboard.push({args:[...args],file:options?.env?.EMBER_CLIPBOARD_FILE});callback?.(null,'','');
+ });return child;}
  if(tool!=='recycle-bin.exe')setImmediate(()=>{const out=execAnswer(file,args);if(out===null)callback?.(new Error('unexpected tool '+tool),'','');else callback?.(null,out,'');});
  return child;
 }
@@ -101,10 +105,14 @@ function fakeElectron(h){
  };
  class BrowserWindow extends EventEmitter{
   constructor(options){
-   super();this.options=options;this.visible=!!options.show;this.minimized=false;this.maximized=false;this.focused=!!options.show;this.destroyed=false;h.window=this;
+   super();this.options=options;this.visible=!!options.show;this.minimized=false;this.maximized=false;this.focused=!!options.show;this.destroyed=false;h.windows.push(this);
+   // The first window is the main one; later ones (the in-game notice) are kept apart.
+   if(!h.window)h.window=this;else h.overlays.push(this);
    const contents=new EventEmitter();contents.mainFrame={};contents.send=(channel,data)=>{h.sent.push({channel,data,at:Date.now()});};contents.isDestroyed=()=>this.destroyed;contents.setWindowOpenHandler=fn=>{this.openHandler=fn;};contents.executeJavaScript=async()=>true;this.webContents=contents;
   }
-  async loadFile(file){this.loaded=file;}
+  async loadFile(file,options){this.loaded=file;this.loadOptions=options;}
+  setIgnoreMouseEvents(value){this.ignoresMouse=value;}setContentProtection(value){this.contentProtected=value;}setAlwaysOnTop(value,level){this.onTop=[value,level];}
+  showInactive(){this.visible=true;this.shownInactive=true;}destroy(){this.destroyed=true;this.visible=false;}
   isDestroyed(){return this.destroyed;}isVisible(){return this.visible;}isMinimized(){return this.minimized;}isFocused(){return this.focused;}isMaximized(){return this.maximized;}
   show(){this.visible=true;this.emit('show');}hide(){this.visible=false;this.focused=false;this.emit('hide');}focus(){this.focused=true;this.emit('focus');}
   minimize(){this.minimized=true;this.emit('minimize');}restore(){this.minimized=false;this.emit('restore');}maximize(){this.maximized=true;}unmaximize(){this.maximized=false;}
@@ -115,7 +123,8 @@ function fakeElectron(h){
   app,BrowserWindow,Tray,
   ipcMain:{handle:(channel,fn)=>{h.handlers.set(channel,fn);}},
   dialog:{showOpenDialog:async(_win,options)=>{h.dialogs.push({open:options});return h.openAnswers.shift()||{canceled:true,filePaths:[]};},showMessageBox:async(_win,options)=>{h.dialogs.push({message:options});return h.messageAnswers.shift()||{response:0};}},
-  shell:{showItemInFolder:file=>{h.shown.push(file);},trashItem:async file=>{h.trashed.push(file);await fsp.rm(file);},openExternal:async url=>{h.opened.push(url);}},
+  screen:{getCursorScreenPoint:()=>({x:10,y:10}),getDisplayNearestPoint:()=>({bounds:{x:0,y:0,width:1920,height:1080}})},
+  shell:{openPath:async file=>{h.openedPaths.push(file);return '';},showItemInFolder:file=>{h.shown.push(file);},trashItem:async file=>{h.trashed.push(file);await fsp.rm(file);},openExternal:async url=>{h.opened.push(url);}},
   globalShortcut:{register:(key,fn)=>{if(h.takenKeys.includes(key))return false;h.shortcuts.set(key,fn);return true;},unregister:key=>{h.shortcuts.delete(key);},unregisterAll:()=>{h.shortcuts.clear();}},
   Menu:{buildFromTemplate:template=>template},
   nativeImage:{createFromPath:file=>({file})},
@@ -129,18 +138,19 @@ function fakeElectron(h){
  *  autoBuffer: shortcut for settings.autoBuffer (default false, so tests start stopped)
  *  show: whether the window starts visible (default true)
  */
-async function bootMain(t,{settings={},autoBuffer=false,version='0.8.22',packaged=false,argv=[],latest='0.8.22'}={}){
+async function bootMain(t,{settings={},autoBuffer=false,version='0.8.22',packaged=false,argv=[],env={},latest='0.8.22',fresh=false}={}){
  if(current&&!current.exited)throw new Error('previous main process is still running');
  const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'ember-main-'));
- const h={dir,appData:path.join(dir,'appdata'),videos:path.join(dir,'videos'),version,packaged,handlers:new Map(),protocols:new Map(),shortcuts:new Map(),sent:[],dialogs:[],openAnswers:[],messageAnswers:[],shown:[],trashed:[],opened:[],balloons:[],loginItems:[],relaunched:[],spawned:[],trashRequests:[],trashRows:[],clipboard:[],windows:[],takenKeys:[],captures:[],quitCalls:0,exited:false};
+ const h={dir,appData:path.join(dir,'appdata'),videos:path.join(dir,'videos'),version,packaged,handlers:new Map(),protocols:new Map(),shortcuts:new Map(),sent:[],dialogs:[],openAnswers:[],messageAnswers:[],shown:[],trashed:[],opened:[],balloons:[],loginItems:[],relaunched:[],spawned:[],trashRequests:[],trashRows:[],clipboard:[],windows:[],overlays:[],openedPaths:[],microphoneRequests:[],microphoneRows:[],takenKeys:[],captures:[],quitCalls:0,exited:false};
  h.userData=path.join(h.appData,'Ember');h.folder=path.join(h.videos,'Ember');h.settingsFile=path.join(h.userData,'settings.json');
  h.updateTransport={json:async()=>({tag_name:'v'+latest,draft:false,prerelease:false,assets:[]}),bytes:async()=>Buffer.alloc(0),stream:async()=>{throw new Error('no download in tests');}};
  await fsp.mkdir(h.userData,{recursive:true});await fsp.mkdir(h.videos,{recursive:true});
- await fsp.writeFile(h.settingsFile,JSON.stringify({autoBuffer,...settings}));
+ // fresh: no settings file at all, as on a first start.
+ if(!fresh)await fsp.writeFile(h.settingsFile,JSON.stringify({autoBuffer,...settings}));
  h.electron=fakeElectron(h);current=h;
- const savedArgv=process.argv;process.argv=[process.execPath,...argv];
+ const savedArgv=process.argv,savedEnv=process.env.EMBER_NEW_UI;process.argv=[process.execPath,...argv];if(env.EMBER_NEW_UI)process.env.EMBER_NEW_UI=env.EMBER_NEW_UI;else delete process.env.EMBER_NEW_UI;
  forgetSource();
- try{require(path.join(SRC,'main.js'));await h.ready;}finally{process.argv=savedArgv;}
+ try{require(path.join(SRC,'main.js'));await h.ready;}finally{process.argv=savedArgv;if(savedEnv===undefined)delete process.env.EMBER_NEW_UI;else process.env.EMBER_NEW_UI=savedEnv;}
  h.request=(name,...args)=>{const handler=h.handlers.get('klip:'+name);if(!handler)throw new Error('no command '+name);return handler({sender:h.window.webContents,senderFrame:h.window.webContents.mainFrame},...args);};
  h.call=async(name,...args)=>{const result=await h.request(name,...args);if(result.error)throw new Error(result.error);return result.data;};
  h.settings=()=>JSON.parse(fs.readFileSync(h.settingsFile,'utf8'));

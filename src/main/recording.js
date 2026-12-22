@@ -40,14 +40,14 @@ function functions(ctx){
  }
  // Turns the buffer (or an automatic snapshot) into a verified clip file and
  // publishes it to the library without rescanning the folder.
- async function saveClipFile({notifyOnRequest=false,source=ctx.capture}={}){
+ async function saveClipFile({notifyOnRequest=false,source=ctx.capture,folder=ctx.state.folder}={}){
   if(ctx.deleting)throw new Error('Klipler siliniyor; birazdan tekrar dene.');
   if(ctx.saving)throw new Error('Önceki klip hâlâ kaydediliyor.');
   const automatic=source!==ctx.capture&&!!source.lastSnapshot?.automatic;
   if(!source.running&&!automatic&&!source.recoveryRequired?.keepAlive)throw new Error('Önce tamponu başlat.');
   ctx.saving=true;ctx.status('Klip hazırlanıyor…',{warnings:[],clipRequestCue:notifyOnRequest&&!automatic});
   try{
-   const result=await ctx.saveReplay({capture:source,folder:ctx.state.folder,mode:ctx.state.mode,run:ctx.run,probe:ctx.probe,defer:job=>{ctx.trackOperation(()=>new Promise(resolve=>setImmediate(resolve)).then(job));}}),clip=ctx.clipDescription(result.item,result.media);
+   const result=await ctx.saveReplay({capture:source,folder,mode:ctx.state.mode,run:ctx.run,probe:ctx.probe,defer:job=>{ctx.trackOperation(()=>new Promise(resolve=>setImmediate(resolve)).then(job));}}),clip=ctx.clipDescription(result.item,result.media);
    ctx.known.set(clip.id,clip);ctx.cache.set(ctx.clipKey(result.item),clip);ctx.publishedClips.set(clip.id,{revision:++ctx.publicationRevision,clip});
    const merged=new Map([clip,...ctx.librarySnapshot].map(item=>[item.id,item]));
    for(const imported of ctx.known.values())if(imported.game===IMPORTED&&!merged.has(imported.id))merged.set(imported.id,imported);
@@ -92,6 +92,19 @@ function functions(ctx){
   if(capture.running){await capture.stop();ctx.status('Tampon durduruldu');}
   else{try{await ctx.start();}catch(error){ctx.performanceJournal.event('buffer-start-failed',{source:'toggle',message:String(error.message||error)});throw error;}}
   return{running:capture.running};
+ }
+ // A clip that could not be written: try again into a folder the user picks,
+ // while the buffer still holds the moment.
+ async function saveElsewhere(){
+  if(!ctx.capture.running)throw new Error('Önce tamponu başlat.');
+  const pick=await ctx.pickFolder({purpose:'save'});if(!pick)return null;
+  if(ctx.engineRecovery.state().pending)throw new Error('Kayıt motoru toparlanıyor; tampon korunuyor.');
+  return ctx.trackOperation(async()=>{await fs.mkdir(pick.folder,{recursive:true});return{clips:await ctx.saveClipFile({folder:pick.folder}),folder:pick.folder};});
+ }
+ // The game gives no picture: look at its window again without stopping the buffer.
+ async function retryCapture(){
+  const capture=ctx.capture;if(!capture.running)throw new Error('Önce tamponu başlat.');
+  await capture.refreshGameProfile();return{recordingHealth:ctx.recordingHealth.read(capture)};
  }
  async function captureDisplays(){
   const capture=ctx.capture;
@@ -140,13 +153,15 @@ function functions(ctx){
  // try once more after 15 s, as displays and audio may not be ready at boot.
  function startBufferOnLaunch(){
   if(ctx.updateContext||!(ctx.state.autoBuffer||ctx.process.argv.includes(RESTART_BUFFER_ARG)))return;
+  // On a first start the new interface asks three questions; recording starts from there.
+  if(!ctx.state.welcomeDone&&ctx.newInterface)return;
   const journal=ctx.performanceJournal;
   ctx.trackOperation(()=>ctx.start()).catch(e=>{
    ctx.status(e.message);journal.event('buffer-start-failed',{source:'startup',message:String(e.message||e)});
    setTimeout(()=>{if(ctx.quitting||ctx.capture.running||ctx.updating)return;ctx.trackOperation(()=>ctx.start()).then(()=>journal.event('buffer-start-retried',{ok:true})).catch(error=>{ctx.status(error.message);journal.event('buffer-start-failed',{source:'startup-retry',message:String(error.message||error)});});},15000).unref?.();
   });
  }
- return{start,save,saveClipFile,preserveAutomaticReplay,restartAfterAudioChange,toggleBuffer,captureDisplays,recoverReplays,archiveRecoveries,createCapture,startBufferOnLaunch};
+ return{start,save,saveClipFile,saveElsewhere,retryCapture,preserveAutomaticReplay,restartAfterAudioChange,toggleBuffer,captureDisplays,recoverReplays,archiveRecoveries,createCapture,startBufferOnLaunch};
 }
 
 function create(ctx){
@@ -183,6 +198,8 @@ function register(ctx){
  handle('recovery-archive',()=>ctx.trackOperation(()=>ctx.archiveRecoveries()));
  handle('toggle',()=>ctx.toggleBuffer());
  handle('save',()=>ctx.save());
+ handle('save-elsewhere',()=>ctx.saveElsewhere());
+ handle('capture-retry',()=>ctx.trackOperation(()=>ctx.retryCapture()));
 }
 
 module.exports={functions,create,register};

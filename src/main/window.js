@@ -52,7 +52,7 @@ function functions(ctx){
  }
  async function createWindow(){
   const {BrowserWindow}=ctx.electron;
-  const win=ctx.win=new BrowserWindow({width:1280,height:800,minWidth:850,minHeight:650,show:!ctx.updateContext&&(ctx.revealRequested||!shouldStartHidden(ctx.state,ctx.process.argv)),backgroundColor:'#19171d',frame:false,title:'Ember',icon:path.join(SRC,'icon.ico'),autoHideMenuBar:true,webPreferences:{preload:path.join(SRC,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+  const win=ctx.win=new BrowserWindow({width:1280,height:800,minWidth:850,minHeight:650,show:!ctx.updateContext&&(ctx.revealRequested||!ctx.state.welcomeDone&&ctx.newInterface||!shouldStartHidden(ctx.state,ctx.process.argv)),backgroundColor:'#19171d',frame:false,title:'Ember',icon:path.join(SRC,'icon.ico'),autoHideMenuBar:true,webPreferences:{preload:path.join(SRC,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   win.webContents.setWindowOpenHandler(({url})=>{if(DEVICE_LOGIN.has(url))ctx.shell.openExternal(url).catch(error=>ctx.status(error.message));return{action:'deny'};});
   const page=interfacePage({argv:ctx.process.argv,env:ctx.process.env});
   win.webContents.on('will-navigate',(e,url)=>{if(url!==pathToFileURL(page).href)e.preventDefault();});
@@ -69,8 +69,10 @@ function functions(ctx){
  return{showMainWindow,windowShowing,status,tick,confirmRecoveryDiscard,windowAction,createWindow,watchWindow};
 }
 
+function create(ctx){ctx.newInterface=interfacePage({argv:ctx.process.argv,env:ctx.process.env})===path.join(SRC,'ui','index.html');}
+
 function register(ctx){
  ctx.handle('window',action=>ctx.windowAction(action));
 }
 
-module.exports={interfacePage,functions,register};
+module.exports={interfacePage,functions,create,register};

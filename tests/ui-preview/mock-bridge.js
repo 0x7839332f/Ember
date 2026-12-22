@@ -1,6 +1,8 @@
 // A stand-in for the main process so the new interface can be looked at in a
 // plain browser. Query: ?clips=N (generated clips), ?empty, ?stopped, ?lang=en,
-// ?select=3 (pre-select), ?menu (open the menu on the second clip).
+// ?select=3 (pre-select), ?menu (open the menu on the second clip),
+// ?settings=recording|audio|general|advanced, ?welcome (first start),
+// ?notices (the six notices), ?bad=stalled|suspended, ?lowdisk, ?update=status.
 (function(){
 'use strict';
 const query=new URLSearchParams(location.search);
@@ -37,15 +39,46 @@ function generate(count){
 }
 let clips=query.has('empty')?[]:query.has('clips')?generate(Number(query.get('clips'))||1000):DESIGN.slice(0,query.has('wide')?15:9).map(([k,v,name,days,clock,seconds,fav])=>clip(k,v,name,at(days,clock),seconds,!!fav));
 let trash=[],running=!query.has('stopped'),started=Date.now()-84000,saving=false;
-const settings={language:query.get('lang')==='en'?'en':'tr',duration:120,hotkey:'F8',mode:'auto',sound:false,notificationVolume:75,notificationSound:'ember'};
+// Settings as the main process sends them; quality and storage as on the user's PC.
+const settings={language:query.get('lang')==='en'?'en':'tr',mode:'auto',duration:120,resolution:'1920x1080',fps:'60',customFps:90,codec:'h264',storage:'ram',stretch:true,holdFrame:true,cursor:true,hotkey:'F8',sound:true,launch:true,autoBuffer:true,autoAudio:true,
+ folder:'C:\\Users\\Oyuncu\\Videos\\Ember',audioEnabled:{},targetExe:'',launchMinimized:true,qualityMode:'bitrate',videoBitrate:100,notificationVolume:75,notificationSound:'ember',showCaptureHealth:false,saveBeforeUpdate:true,
+ monitorId:'',followGameMonitor:false,microphoneDevice:'default',clipOverlay:false,cleanupAge:30,autoDownload:true,welcomeDone:!query.has('welcome'),notificationCustom:{available:false,name:'',url:''}};
+const LIVE=new Set(['language','launch','launchMinimized','autoBuffer','sound','notificationVolume','notificationSound','hotkey','audioEnabled','showCaptureHealth','saveBeforeUpdate','clipOverlay','cleanupAge','autoDownload','welcomeDone']);
+const APPS=[{track:'app:1',id:'1',name:'Team Fortress 2',exe:'hl2.exe'},{track:'app:2',id:'2',name:'Discord',exe:'Discord.exe'}];
+let levels=[{key:'hl2',enabled:true,gain:.86},{key:'discord',enabled:true,gain:.42},{key:'@microphone',enabled:true,gain:.7},{key:'chrome',enabled:false,gain:0}];
+let update={status:query.get('update')||'ready',currentVersion:'1.0.0',latestVersion:'1.1.0',progress:query.get('update')==='downloading'?.44:1,checkedAt:new Date().toISOString(),notes:'- Kesilen klipler doğrudan Discord’a yapıştırılabiliyor.\n- Silinen klip tek tuşla geri geliyor.\n- Çok klip varken kütüphane daha hızlı açılıyor.',error:''};
+let profiles=[{id:'p1',name:'Team Fortress 2',captureMethod:'game'},{id:'p2',name:'Quake Live',captureMethod:'window'}];
+const health=query.get('bad')||'healthy';
 const listeners=new Set();
-const state=(extra={})=>({message:'',saving,running,buffered:running?Math.min(settings.duration,Math.floor((Date.now()-started)/1000)):0,focus:{game:'Team Fortress 2',isGame:true},recordingHealth:{state:'healthy'},engineRecovery:{pending:false},recovery:{count:0},...extra});
+const state=(extra={})=>({message:'',saving,running,buffered:running?Math.min(settings.duration,Math.floor((Date.now()-started)/1000)):0,focus:{game:'Team Fortress 2',isGame:true},recordingHealth:{state:health},engineRecovery:{pending:false},recovery:{count:0},...extra});
 const emit=extra=>{const value=state(extra);for(const fn of listeners)fn(value);};
 setInterval(()=>emit(),1000);
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const copy=value=>JSON.parse(JSON.stringify(value));
 const handlers={
- init:()=>({running,buffered:state().buffered,settings,focus:{game:'Team Fortress 2',isGame:true},captureSource:'game',engineRecovery:{pending:false},recovery:{count:0},recordingHealth:{state:'healthy'},clips:[]}),
+ init:()=>({running,buffered:state().buffered,settings,audio:APPS,focus:{game:'Team Fortress 2',isGame:true},captureSource:'game',engineRecovery:{pending:false},recovery:{count:0},recordingHealth:{state:health},clips:[]}),
+ settings:patch=>{
+  const next={...settings};for(const key in patch)if(key in settings&&typeof patch[key]===typeof settings[key])next[key]=patch[key];
+  if(running&&Object.keys(next).some(key=>!LIVE.has(key)&&JSON.stringify(next[key])!==JSON.stringify(settings[key])))throw new Error('Kayıt ayarlarını değiştirmek için önce tamponu durdur.');
+  Object.assign(settings,next);return settings;
+ },
+ audio:({track,enabled})=>{settings.audioEnabled={...settings.audioEnabled,[track]:enabled};return settings.audioEnabled;},
+ microphones:async()=>{await wait(120);return[{id:'{0.0.1.00000000}.{a}',name:'Mikrofon (fifine Microphone)'},{id:'{0.0.1.00000000}.{b}',name:'Mikrofon (Iriun Webcam)'},{id:'{0.0.1.00000000}.{c}',name:'Mikrofon (SIMGOT EG280)'}];},
+ 'folder-info':()=>({folder:settings.folder,freeBytes:query.has('lowdisk')?4e9:412e9}),
+ 'folder-pick':()=>({folder:'D:\\Klipler',freeBytes:1.2e12}),
+ 'folder-open':()=>true,
+ 'audio-defaults':payload=>{if(payload)levels=levels.map(row=>row.key===payload.key?{...row,...('gain'in payload?{gain:payload.gain}:{}),...('enabled'in payload?{enabled:payload.enabled}:{})}:row);return levels;},
+ licenses:()=>({license:'GPL-3.0-or-later',notices:'# Üçüncü taraf bildirimleri\n\nOBS Studio — GPL-2.0-or-later\nFFmpeg — LGPL/GPL\nPreact — MIT\nhtm — Apache-2.0\nHanken Grotesk — SIL Open Font License 1.1\nLucide — ISC'}),
+ 'update-state':()=>update,'update-check':async()=>{await wait(300);update={...update,status:'current',checkedAt:new Date().toISOString()};return update;},
+ 'update-download':()=>{update={...update,status:'downloading',progress:.44};return update;},'update-install':()=>update,
+ 'capture-displays':()=>({displays:[{id:'a',name:'a',primary:true,width:2560,height:1440,x:0,y:0},{id:'b',name:'b',primary:false,width:1920,height:1080,x:2560,y:0}],selection:{}}),
+ 'game-profiles':()=>({profiles,windows:[{hwnd:7,exe:'cs2.exe',title:'Counter-Strike 2',detectedName:'Counter-Strike 2'}],steamCount:12}),
+ 'game-profile-save':({id,hwnd,name,captureMethod})=>{if(id)profiles=profiles.map(p=>p.id===id?{...p,captureMethod}:p);else profiles=[...profiles,{id:'p'+(++uid),name,captureMethod}];return handlers['game-profiles']();},
+ 'game-profile-remove':({id})=>{profiles=profiles.filter(p=>p.id!==id);return handlers['game-profiles']();},
+ 'game-catalog-refresh':()=>handlers['game-profiles'](),
+ 'overlay-preview':()=>true,'capture-retry':()=>({recordingHealth:{state:'healthy'}}),'notification-sound-import':()=>null,
+ 'save-elsewhere':async()=>({clips:await handlers.save(),folder:'D:\\Klipler'}),
+ 'recover-replays':()=>({recovery:{count:0},clips}),'recovery-archive':()=>({count:0}),'engine-recovery-retry':()=>null,
  library:async()=>{await wait(60);return clips;},
  save:async()=>{if(!running)throw new Error('Önce tamponu başlat.');saving=true;emit({clipRequestCue:true,message:'Klip hazırlanıyor…'});await wait(500);saving=false;clips=[clip('tf',0,new Date().toISOString().replace(/[:.]/g,'-'),Date.now(),Math.min(120,state().buffered)),...clips];emit({message:'Klip kaydedildi'});return clips;},
  toggle:()=>{running=!running;started=Date.now();emit({message:running?'Tampon hazır':'Tampon durduruldu'});return{running};},
@@ -72,5 +105,11 @@ addEventListener('load',()=>setTimeout(async()=>{
  if(query.has('select')){const n=Number(query.get('select'))||3;for(let i=0;i<n;i++){const el=card()[i*2];el?.dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}));}}
  if(query.has('menu')){const el=card()[1];const rect=el.getBoundingClientRect();el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:rect.left+rect.width*.95,clientY:rect.top+rect.height*.55}));}
  if(query.has('hover')){card()[1]?.closest('.card').dispatchEvent(new MouseEvent('mouseenter'));}
+ if(query.has('settings')){for(let i=0;i<40&&!document.querySelector('.nav .row');i++)await wait(50);document.querySelectorAll('.nav .row')[2]?.click();await wait(50);document.getElementById('set-tab-'+(query.get('settings')||'recording'))?.click();}
+ if(query.has('notices')){
+  // The six notices of the design, one after another.
+  emit({message:'Klasöre yazılamadı.',saveFailed:true});
+  emit({recovery:{count:1,pending:true,live:false,manifests:[{startNs:'0',endNs:String(106e9)}]}});
+ }
 },700));
 })();

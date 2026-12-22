@@ -164,14 +164,14 @@ class Capture extends EventEmitter{
   // Exclude the Electron main process and every renderer/audio utility child.
   // Windows performs this continuously; game audio never ducks around a chime.
   await this.ensureInput('Klip Sistem Sesi','ember_system_audio_capture',{target_process_id:process.pid});await o.call('SetInputAudioTracks',{inputName:'Klip Sistem Sesi',inputAudioTracks:{1:true,2:false,3:false,4:false,5:false,6:false}});
-  await this.ensureInput('Klip Mikrofon','wasapi_input_capture',{device_id:'default'});await o.call('SetInputAudioTracks',{inputName:'Klip Mikrofon',inputAudioTracks:{1:this.config.audioEnabled?.[1]!==false,2:false,3:false,4:false,5:false,6:true}});this.emit('audio',this.audio);
+  await this.ensureInput('Klip Mikrofon','wasapi_input_capture',{device_id:this.config.microphoneDevice||'default'});await o.call('SetInputAudioTracks',{inputName:'Klip Mikrofon',inputAudioTracks:{1:this.config.audioEnabled?.[1]!==false,2:false,3:false,4:false,5:false,6:true}});this.emit('audio',this.audio);
   for(const track of [1,2,3,4,5,6]){const assigned=track===1||track===6||this.config.autoAudio!==false&&this.audio.some(a=>a.track===track);const enabled=assigned&&this.config.audioEnabled?.[track]!==false;const name=track===1?'Klip Sistem Sesi':track===6?'Klip Mikrofon':'Klip Ses '+track;await o.call('SetInputMute',{inputName:name,inputMuted:!enabled}).catch(()=>{});}
  }
  async ensureBaseAudio(){
   const epoch=this.audioEpoch,key=JSON.stringify([epoch,this.config.audioEnabled?.[1]!==false,this.config.audioEnabled?.[6]!==false,this.syncOffsets]);
   if(this.baseAudioKey===key)return;
   await this.ensureInput('Klip Sistem Sesi','ember_system_audio_capture',{target_process_id:process.pid});await this.obs.call('SetInputAudioTracks',{inputName:'Klip Sistem Sesi',inputAudioTracks:{1:true,2:false,3:false,4:false,5:false,6:false}});
-  await this.ensureInput('Klip Mikrofon','wasapi_input_capture',{device_id:'default'});await this.obs.call('SetInputAudioTracks',{inputName:'Klip Mikrofon',inputAudioTracks:{1:this.config.audioEnabled?.[1]!==false,2:false,3:false,4:false,5:false,6:true}});
+  await this.ensureInput('Klip Mikrofon','wasapi_input_capture',{device_id:this.config.microphoneDevice||'default'});await this.obs.call('SetInputAudioTracks',{inputName:'Klip Mikrofon',inputAudioTracks:{1:this.config.audioEnabled?.[1]!==false,2:false,3:false,4:false,5:false,6:true}});
   for(const track of [1,6])await this.obs.call('SetInputMute',{inputName:track===1?'Klip Sistem Sesi':'Klip Mikrofon',inputMuted:this.config.audioEnabled?.[track]===false});
   if(epoch===this.audioEpoch)this.baseAudioKey=key;
  }

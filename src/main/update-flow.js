@@ -54,13 +54,20 @@ function functions(ctx){
    throw error;
   }});
  }
+ // With automatic downloads on, a found update is fetched and verified in the
+ // background. Installing still waits for the user.
+ function autoDownloadUpdate(){
+  const {updates}=ctx;
+  if(!ctx.state?.autoDownload||ctx.updating||ctx.quitting||updates.state().status!=='available')return;
+  updates.download().catch(error=>updates.failure(error));
+ }
  function startUpdateChecks(){
   const {updates}=ctx;
   updates.check({source:'startup'}).catch(error=>updates.failure(error));
   ctx.updateTimer=setInterval(()=>{if(!ctx.quitting&&!ctx.updating)updates.check({source:'background'}).catch(error=>updates.failure(error));},CHECK_EVERY_MS);
   ctx.updateTimer.unref();
  }
- return{refreshInstallHistory,acknowledgeUpdate,assertExternalLibrary,applyUpdate,startUpdateChecks};
+ return{refreshInstallHistory,acknowledgeUpdate,assertExternalLibrary,applyUpdate,autoDownloadUpdate,startUpdateChecks};
 }
 
 function create(ctx){
@@ -69,7 +76,7 @@ function create(ctx){
  ctx.updateContext=updateLaunchContext(ctx.process.argv,app.getVersion());
  ctx.completedUpdateHealth=null;
  ctx.updates=new Updates({currentVersion:app.getVersion(),...updateConfig,ghPath:path.join(ctx.toolDir,'github','gh.exe'),cacheDir:ctx.updateCache,appRoot:path.dirname(ctx.process.execPath),installerPath:path.join(ctx.toolDir,'update-install.exe'),packaged:app.isPackaged});
- ctx.updates.on('state',update=>ctx.status('',{update}));
+ ctx.updates.on('state',update=>{ctx.status('',{update});if(update.status==='available')setImmediate(()=>ctx.autoDownloadUpdate());});
 }
 
 function register(ctx){

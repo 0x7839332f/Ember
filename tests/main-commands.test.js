@@ -5,7 +5,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {bootMain}=require('./helpers/main-harness');
 
-const COMMANDS=['audio','capture-displays','clip-copy','clip-metadata','delete','editor-audio','editor-audio-preferences','editor-audio-waveform','editor-audio-waveform-cancel','editor-timeline','engine-recovery-retry','engine-recovery-state','explorer','export-plan','game-catalog-refresh','game-profile-remove','game-profile-save','game-profiles','import','init','library','notification-sound-import','project-editor-select','project-transfer-retry','project-transfer-start','project-transfer-state','recover-replays','recovery-archive','recovery-state','save','settings','storage-info','toggle','trash-list','trash-open','trash-preview','trash-restore','trim','update-check','update-download','update-install','update-login','update-state','window'];
+const COMMANDS=['audio','audio-defaults','capture-displays','capture-retry','clip-copy','clip-metadata','delete','editor-audio','editor-audio-preferences','editor-audio-waveform','editor-audio-waveform-cancel','editor-timeline','engine-recovery-retry','engine-recovery-state','explorer','export-plan','folder-info','folder-open','folder-pick','game-catalog-refresh','game-profile-remove','game-profile-save','game-profiles','import','init','library','licenses','microphones','notification-sound-import','overlay-preview','project-editor-select','project-transfer-retry','project-transfer-start','project-transfer-state','recover-replays','recovery-archive','recovery-state','save','save-elsewhere','settings','storage-info','toggle','trash-list','trash-open','trash-preview','trash-restore','trim','update-check','update-download','update-install','update-login','update-state','window'];
 
 test('the window can reach exactly the known commands, and nothing else can reach them',async t=>{
  const h=await bootMain(t);
@@ -20,7 +20,7 @@ test('first start writes default settings, binds F8, shows the window and leaves
  assert.equal(saved.folder,h.folder);assert.equal(saved.storage,'disk');assert.equal(saved.hotkey,'F8');assert.equal(saved.language,'tr');assert.equal(saved.duration,120);assert.equal(saved.saveBeforeUpdate,true);
  assert(h.shortcuts.has('F8'));assert.equal(h.window.isVisible(),true);assert.equal(h.tray.tooltip,'Ember');assert.equal(h.capture.running,false);
  const init=await h.call('init');
- assert.deepEqual(Object.keys(init).sort(),['buffered','captureSource','clips','engineRecovery','focus','projectTransfers','recordingHealth','recovery','running','settings']);
+ assert.deepEqual(Object.keys(init).sort(),['audio','buffered','captureSource','clips','engineRecovery','focus','projectTransfers','recordingHealth','recovery','running','settings']);
  assert.equal(init.settings.folder,h.folder);assert.deepEqual(init.clips,[]);assert.equal(init.recovery.count,0);assert.equal(init.engineRecovery.pending,false);assert.equal(init.captureSource,'game');assert.equal(init.running,false);assert.equal(init.buffered,0);
 });
 

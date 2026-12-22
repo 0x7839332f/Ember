@@ -11,8 +11,10 @@ export function matches(clip,query){
  return words.every(word=>text.includes(word));
 }
 
-export function visibleClips(clips,{game='',query='',favorites=false,tag='',sort='newest'}={}){
- const list=clips.filter(clip=>(!game||clip.game===game)&&(!favorites||clip.favorite)&&(!tag||(clip.tags||[]).includes(tag))&&matches(clip,query));
+// olderThan: days; offered when the disk is low, so favourites never show there.
+export function visibleClips(clips,{game='',query='',favorites=false,tag='',sort='newest',olderThan=0}={},now=Date.now()){
+ const limit=olderThan?now-olderThan*86400000:0;
+ const list=clips.filter(clip=>(!game||clip.game===game)&&(!favorites||clip.favorite)&&(!tag||(clip.tags||[]).includes(tag))&&(!limit||!clip.favorite&&clip.mtime<limit)&&matches(clip,query));
  return list.sort(sort==='oldest'?(a,b)=>a.mtime-b.mtime:(a,b)=>b.mtime-a.mtime);
 }
 

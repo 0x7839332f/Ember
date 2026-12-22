@@ -10,7 +10,7 @@ const {reconcileStartup}=require('./startup');
 const {userDataDirectory}=require('./brand-migration');
 const {STARTUP_BLOCKED}=require('./main/settings');
 
-const PARTS=['lifecycle','window','tray','media','commands','settings','recording','clips','update-flow','diagnostics'].map(name=>require('./main/'+name));
+const PARTS=['lifecycle','window','tray','media','commands','settings','recording','clips','update-flow','diagnostics','overlay'].map(name=>require('./main/'+name));
 
 app.setName('Ember');app.setPath('userData',userDataDirectory(app.getPath('appData')));
 if(process.platform==='win32')app.setAppUserModelId('Ember.Local');

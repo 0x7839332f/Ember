@@ -186,7 +186,7 @@ export function ClipsScreen(){
   ...(tags.length?[{label:t('filter.allTags'),checked:!filter.tag,run:()=>setFilter({tag:''})},...tags.slice(0,12).map(tag=>({label:tag.name,hint:String(tag.count),checked:filter.tag===tag.name,run:()=>setFilter({tag:tag.name})}))]:[{label:t('filter.noTags'),disabled:true}])
  ],t('clips.filter'));
  const densityMenu=event=>menuAt(event,DENSITIES.map(value=>({label:t('density.'+value),checked:filter.density===value,run:()=>setFilter({density:value})})),t('clips.density'));
- const filtered=filter.query||filter.favorites||filter.tag;
+ const filtered=filter.query||filter.favorites||filter.tag||filter.olderThan;
 
  if(loaded&&!clips.length)return html`<${Empty}/>`;
  return html`<div class="page-head">
@@ -198,9 +198,13 @@ export function ClipsScreen(){
    <${Button} icon="SlidersHorizontal" label=${t('clips.filter')} pressed=${!!filter.tag||filter.sort==='oldest'} onClick=${filterMenu}/>
    <${Button} icon="LayoutGrid" label=${t('clips.density')} onClick=${densityMenu}/>
   </div>
-  ${filter.tag&&html`<div class="chips"><button type="button" class="chip" onClick=${()=>setFilter({tag:''})}><${Icon} name="Tag" size=${14}/>${filter.tag}<${Icon} name="X" size=${14}/></button></div>`}
+  ${(filter.tag||filter.olderThan>0)&&html`<div class="chips">
+   ${filter.tag&&html`<button type="button" class="chip" onClick=${()=>setFilter({tag:''})}><${Icon} name="Tag" size=${14}/>${filter.tag}<${Icon} name="X" size=${14}/></button>`}
+   ${filter.olderThan>0&&html`<button type="button" class="chip" onClick=${()=>setFilter({olderThan:0,sort:'newest'})}><${Icon} name="Clock" size=${14}/>${t('clips.olderThan',{days:filter.olderThan})}<${Icon} name="X" size=${14}/></button>
+    ${visible.length>0&&html`<${Button} size="sm" kind="ghost" strong onClick=${()=>setState({selection:new Set(order)})}>${t('clips.selectAll',{count:visible.length})}<//>`}`}
+  </div>`}
   ${!loaded?html`<div class="center"></div>`
-   :!visible.length?html`<div class="center"><${Icon} name="SearchX" size=${34} color="var(--mut)"/><h1>${t('clips.noMatch')}</h1><p>${t('clips.noMatchHint')}</p>${filtered&&html`<div class="actions"><${Button} onClick=${()=>setFilter({query:'',favorites:false,tag:''})}>${t('clips.clearFilters')}<//></div>`}</div>`
+   :!visible.length?html`<div class="center"><${Icon} name="SearchX" size=${34} color="var(--mut)"/><h1>${t('clips.noMatch')}</h1><p>${t('clips.noMatchHint')}</p>${filtered&&html`<div class="actions"><${Button} onClick=${()=>setFilter({query:'',favorites:false,tag:'',olderThan:0})}>${t('clips.clearFilters')}<//></div>`}</div>`
    :html`<${ClipGrid} groups=${groups} density=${filter.density} order=${order}/>`}
   ${selection.size>0&&html`<${SelectionBar} ids=${[...selection]}/>`}`;
 }

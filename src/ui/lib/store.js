@@ -16,7 +16,9 @@ let state={
  selection:new Set(),
  trash:{entries:[],loaded:false,busy:false},
  toasts:[],
- overlay:null// {type:'menu'|'rename'|'tag'|'stop'|'filter'|'density', ...}
+ overlay:null,// {type:'menu'|'rename'|'tag'|'stop'|'hotkey'|'notes'|'install'|'licenses'|'games', ...}
+ menu:null,// a drop-down's menu, above dialogs
+ settingsTab:'recording',disk:null,gameProfiles:null
 };
 const listeners=new Set();
 

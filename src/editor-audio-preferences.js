@@ -28,8 +28,24 @@ class EditorAudioPreferences{
   const body=JSON.stringify(data);if(!validData(data)||Buffer.byteLength(body)>MAX_BYTES)throw new Error('Ses karışımı ayarları dolu.');await fs.mkdir(path.dirname(this.file),{recursive:true});const temp=this.file+'.'+crypto.randomUUID()+'.tmp';let handle;
   try{handle=await fs.open(temp,'wx',0o600);await handle.writeFile(body,'utf8');await handle.sync();await handle.close();handle=null;await fs.rename(temp,this.file);}finally{if(handle)await handle.close().catch(()=>{});await fs.unlink(temp).catch(()=>{});}
  }
- handle(payload,clip){
-  const previous=queues.get(this.file)||Promise.resolve(),pending=previous.catch(()=>{}).then(()=>this.perform(payload,clip));queues.set(this.file,pending);const done=()=>{if(queues.get(this.file)===pending)queues.delete(this.file);};pending.then(done,done);return pending;
+ handle(payload,clip){return this.queue(()=>this.perform(payload,clip));}
+ queue(work){
+  const previous=queues.get(this.file)||Promise.resolve(),pending=previous.catch(()=>{}).then(work);queues.set(this.file,pending);const done=()=>{if(queues.get(this.file)===pending)queues.delete(this.file);};pending.then(done,done);return pending;
+ }
+ // The levels new clips start with, one row per application, for Settings.
+ // Without a payload it only reads; with {key,gain,enabled} it changes one row.
+ defaults(payload){
+  return this.queue(async()=>{
+   const data=await this.read();
+   if(payload!==undefined){
+    if(!object(payload)||typeof payload.key!=='string'||!Object.hasOwn(data.defaults,payload.key))throw new Error('Ses izi bulunamadı.');
+    const row={...data.defaults[payload.key]};
+    if(payload.gain!==undefined){if(typeof payload.gain!=='number'||!Number.isFinite(payload.gain)||payload.gain<0||payload.gain>1)throw new Error('Geçersiz ses düzeyi.');row.gain=payload.gain;}
+    if(payload.enabled!==undefined){if(typeof payload.enabled!=='boolean')throw new Error('Geçersiz ses düzeyi.');row.enabled=payload.enabled;}
+    data.defaults[payload.key]=row;await this.write(data);
+   }
+   return Object.entries(data.defaults).map(([key,row])=>({key,enabled:row.enabled,gain:row.gain}));
+  });
  }
  async perform(payload,clip){
   if(!object(payload))throw new Error('Geçersiz ses karışımı isteği.');const tracks=tracksFor(clip),id=crypto.createHash('sha256').update(clip.id).digest('hex'),data=await this.read(),scope=()=>Object.hasOwn(data.overrides,id)?'clip':'default';

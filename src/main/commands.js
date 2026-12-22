@@ -24,7 +24,7 @@ function functions(ctx){
  async function initialState(){
   const {capture}=ctx;
   const running=!!capture.running,buffered=running?Math.min(ctx.state.duration,Math.floor((Date.now()-capture.started)/1000)):0;
-  return{running,buffered,engineRecovery:ctx.engineRecovery.state(),focus:{game:capture.lastGame,isGame:!!capture.focus},captureSource:capture.video?.method||'game',settings:await ctx.notificationSounds.settings(ctx.state),clips:[],recovery:ctx.recovery.state(),recordingHealth:ctx.recordingHealth.read(capture),projectTransfers:ctx.projectTransfers.list()};
+  return{running,buffered,audio:(capture.audio||[]).map(({track,id,name,exe})=>({track,id,name,exe})),engineRecovery:ctx.engineRecovery.state(),focus:{game:capture.lastGame,isGame:!!capture.focus},captureSource:capture.video?.method||'game',settings:await ctx.notificationSounds.settings(ctx.state),clips:[],recovery:ctx.recovery.state(),recordingHealth:ctx.recordingHealth.read(capture),projectTransfers:ctx.projectTransfers.list()};
  }
  return{handle,initialState};
 }

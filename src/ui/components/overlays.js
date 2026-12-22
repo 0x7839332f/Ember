@@ -11,7 +11,7 @@ import {dismissToast} from '../lib/actions.js';
 function restoreFocus(previous){requestAnimationFrame(()=>{if(document.activeElement&&document.activeElement!==document.body)return;(previous?.isConnected?previous:document.querySelector('.thumb[tabindex="0"]'))?.focus?.();});}
 
 // items: {icon,label,hint,run,disabled,checked} | 'sep' | {title}
-export function Menu({x,y,items,onClose,label,width=236}){
+export function Menu({x,y,items,onClose,label,width=236,layer=''}){
  const box=useRef(),[place,setPlace]=useState({left:x,top:y,visibility:'hidden'});
  useLayoutEffect(()=>{
   const rect=box.current.getBoundingClientRect(),left=Math.max(8,Math.min(x,innerWidth-rect.width-8)),top=y+rect.height>innerHeight-8?Math.max(8,y-rect.height):y;
@@ -31,7 +31,7 @@ export function Menu({x,y,items,onClose,label,width=236}){
   else if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();all[(at+(event.key==='ArrowDown'?1:all.length-1))%all.length]?.focus();}
   else if(event.key==='Tab'){event.preventDefault();onClose();}
  };
- return html`<div class="menu" role="menu" aria-label=${label} ref=${box} style=${{left:place.left+'px',top:place.top+'px',width:width+'px',visibility:place.visibility}} onKeyDown=${keys} onContextMenu=${event=>event.preventDefault()}>
+ return html`<div class=${'menu'+(layer?' '+layer:'')} role="menu" aria-label=${label} ref=${box} style=${{left:place.left+'px',top:place.top+'px',width:width+'px',visibility:place.visibility}} onKeyDown=${keys} onContextMenu=${event=>event.preventDefault()}>
   ${items.map((item,index)=>item==='sep'?html`<div class="menu-sep" key=${index}></div>`:item.title?html`<div class="menu-title" key=${index}>${item.title}</div>`:html`<button type="button" key=${index} class="menu-item" role=${item.checked===undefined?'menuitem':'menuitemradio'} aria-checked=${item.checked===undefined?undefined:String(item.checked)} aria-disabled=${item.disabled?'true':undefined} onClick=${()=>{if(item.disabled)return;onClose();item.run();}}>
    ${item.icon?html`<${Icon} name=${item.icon} size=${16}/>`:html`<span class="tick" style=${{width:'16px',display:'flex'}}>${item.checked&&html`<${Icon} name="Check" size=${16} stroke=${2.5}/>`}</span>`}
    <span class="label">${item.label}</span>${item.hint&&html`<span class="hint">${item.hint}</span>`}
@@ -39,15 +39,15 @@ export function Menu({x,y,items,onClose,label,width=236}){
  </div>`;
 }
 
-function Dialog({title,body,children,onClose,label}){
+export function Dialog({title,body,children,onClose,label,wide=false}){
  const box=useRef();
  useLayoutEffect(()=>{const previous=document.activeElement;(box.current.querySelector('input')||box.current.querySelector('.btn.pri')||box.current.querySelector('button'))?.focus();return()=>restoreFocus(previous);},[]);
  const keys=event=>{
   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();onClose();}
-  if(event.key==='Tab'){const all=[...box.current.querySelectorAll('button,input')],first=all[0],last=all.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}
+  if(event.key==='Tab'){const all=[...box.current.querySelectorAll('button:not(:disabled),input:not(:disabled),[tabindex="0"]')],first=all[0],last=all.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}
  };
  return html`<div class="scrim" onMouseDown=${event=>{if(event.target===event.currentTarget)onClose();}}>
-  <div class="dialog" role="dialog" aria-modal="true" aria-label=${label||title} ref=${box} onKeyDown=${keys}><h2>${title}</h2>${body&&html`<p>${body}</p>`}${children}</div>
+  <div class=${'dialog'+(wide?' wide':'')} role="dialog" aria-modal="true" aria-label=${label||title} ref=${box} onKeyDown=${keys}><h2>${title}</h2>${body&&html`<p>${body}</p>`}${children}</div>
  </div>`;
 }
 
@@ -70,10 +70,10 @@ export function ConfirmDialog({title,body,actions,onClose}){
 
 const TONE={done:['Check','var(--ember)'],info:['Info','var(--text)'],warn:['TriangleAlert','var(--warn)'],error:['CircleAlert','var(--warn)']};
 export function Toasts({toasts}){
- return html`<div class="toasts" role="status" aria-live="polite">${toasts.map(item=>{const [icon,color]=TONE[item.tone]||TONE.done;return html`<div class="toast" key=${item.id}>
+ return html`<div class="toasts" role="status" aria-live="polite">${toasts.map(item=>{const [toneIcon,color]=TONE[item.tone]||TONE.done,icon=item.icon||toneIcon;return html`<div class="toast" key=${item.id}>
   <${Icon} name=${icon} size=${18} color=${color} stroke=${2}/>
   <div class="toast-text"><div class="toast-title">${item.title}</div>${item.body&&html`<div class="toast-body">${item.body}</div>`}
-   ${item.actions.length>0&&html`<div class="toast-actions">${item.actions.map(action=>html`<${Button} size="sm" icon=${action.icon} onClick=${()=>{dismissToast(item.id);action.run();}}>${action.label}<//>`)}</div>`}</div>
+   ${item.actions.length>0&&html`<div class="toast-actions">${item.actions.map(action=>html`<${Button} size="sm" kind=${action.kind||'sec'} strong=${action.kind==='ghost'} icon=${action.icon} onClick=${()=>{dismissToast(item.id);action.run();}}>${action.label}<//>`)}</div>`}</div>
   <${Button} kind="ghost" size="sm" icon="X" label=${t('toast.dismiss')} class="dismiss" onClick=${()=>dismissToast(item.id)}/>
  </div>`;})}</div>`;
 }

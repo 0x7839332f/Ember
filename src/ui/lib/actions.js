@@ -4,6 +4,9 @@ import {call,onState} from './bridge.js';
 import {getState,setState} from './store.js';
 import {setLanguage,currentLanguage,t} from './i18n.js';
 import {chime} from './sound.js';
+import {diskLow,oldClips,clipBytes} from './settings.js';
+import {totals} from './library.js';
+import {size as sizeText} from './format.js';
 
 // Main-process messages arrive in Turkish; the old catalogue translates them.
 export const nativeText=message=>globalThis.KlipI18n?.translate?.(message,currentLanguage())??message;
@@ -11,9 +14,9 @@ export const nativeText=message=>globalThis.KlipI18n?.translate?.(message,curren
 const QUIET=new Set(['','Kayıt motoru açılıyor…','Tampon hazır','Tampon hazır · Windows pencere yakalama','Klip hazırlanıyor…','Tampon durduruldu','Klip dışa aktarılıyor…','Klip kaydedildi']);
 
 let toastId=0;
-export function toast({tone='done',title,body='',actions=[],timeout=6000}){
+export function toast({tone='done',icon,title,body='',actions=[],timeout=6000}){
  const id=++toastId;
- setState(state=>({toasts:[...state.toasts.slice(-3),{id,tone,title,body,actions}]}));
+ setState(state=>({toasts:[...state.toasts.slice(-3),{id,tone,icon,title,body,actions}]}));
  if(timeout)setTimeout(()=>dismissToast(id),timeout);
  return id;
 }
@@ -34,13 +37,16 @@ export function seen(id){const {fresh}=getState();if(fresh.has(id)){const next=n
 
 function receive(message){
  const state=getState(),native={...state.native};
- for(const key of ['running','buffered','saving','engineRecovery','recordingHealth','recovery','captureHealth','displaySelection'])if(key in message)native[key]=message[key];
+ for(const key of ['running','buffered','saving','engineRecovery','recordingHealth','recovery','captureHealth','displaySelection','audio','update'])if(key in message)native[key]=message[key];
  if(message.focus)native.focus=message.focus;
  if(message.captureSource)native.captureSource=message.captureSource;
  setState({native});
  if(message.clipRequestCue&&state.settings.sound!==false)chime(state.settings);
  if(Array.isArray(message.clips))setClips(message.clips,{markNew:true});
+ if(message.saved)checkDisk();
+ if(message.saveFailed){saveFailed(message.message);return;}
  if(message.message&&!QUIET.has(message.message))toast({tone:message.warnings?.length?'warn':'info',title:nativeText(message.message),timeout:7000});
+ watch(native);
 }
 
 export async function start(){
@@ -48,14 +54,15 @@ export async function start(){
  try{
   const init=await call('init');
   setLanguage(init.settings?.language);
-  setState(state=>({ready:true,settings:init.settings||{},native:{...state.native,running:!!init.running,buffered:Number(init.buffered)||0,focus:init.focus,captureSource:init.captureSource,engineRecovery:init.engineRecovery,recovery:init.recovery,recordingHealth:init.recordingHealth}}));
+  setState(state=>({ready:true,settings:init.settings||{},native:{...state.native,running:!!init.running,buffered:Number(init.buffered)||0,focus:init.focus,captureSource:init.captureSource,engineRecovery:init.engineRecovery,recovery:init.recovery,recordingHealth:init.recordingHealth,audio:init.audio||[]}}));
   document.documentElement.dataset.nativeReady='true';
   setClips(await call('library'));
+  watch(getState().native);checkDisk();
  }catch(error){setState({ready:true,clipsLoaded:true});failed(error);}
 }
 
 export async function takeClip(){
- try{setClips(await call('save'),{markNew:true});}catch(error){failed(error);}
+ try{setClips(await call('save'),{markNew:true});checkDisk();}catch(error){saveFailed(error.message);}
 }
 export async function toggleRecording({confirmed=false}={}){
  const {native}=getState();
@@ -138,4 +145,86 @@ export async function exportRange({clip,start,end,kind,tracks,volumes}){
  return result.clips.find(item=>item.file===result.file)||{file:result.file,name:fileName(clip.name),size:0};
 }
 export async function copyToClipboard(id){await call('clip-copy',{id});}
+
+// ---- settings ----------------------------------------------------------------
+// Every change goes to the main process, which checks and saves it; the page
+// then shows what was saved. A refusal (say, while recording) becomes a notice.
+export async function saveSettings(patch){
+ try{
+  const settings=await call('settings',patch);
+  if(settings.language!==currentLanguage())setLanguage(settings.language);
+  setState({settings});return true;
+ }catch(error){failed(error);return false;}
+}
+export async function setTrack(track,enabled){
+ try{const audioEnabled=await call('audio',{track,enabled});setState(state=>({settings:{...state.settings,audioEnabled}}));return true;}
+ catch(error){failed(error);return false;}
+}
+export async function importSound(){
+ try{const settings=await call('notification-sound-import');if(settings)setState({settings});}catch(error){failed(error);}
+}
+export async function pickClipFolder(){
+ try{const picked=await call('folder-pick');if(!picked)return null;if(await saveSettings({folder:picked.folder}))return picked;return null;}
+ catch(error){failed(error);return null;}
+}
+export function openClipFolder(){call('folder-open').catch(failed);}
+export async function installUpdate(){setState({overlay:null});try{await call('update-install');}catch(error){failed(error);}}
+export async function updateAction(name){try{return await call(name);}catch(error){failed(error);return null;}}
+
+// ---- notices -------------------------------------------------------------------
+// Things that need the user: shown once each, as a notice with what to do next.
+const shown=new Set();
+function once(key,show){if(shown.has(key))return;shown.add(key);show();}
+export function forgetNotice(key){shown.delete(key);}
+
+function saveFailed(message){
+ const {native,settings}=getState(),held=Math.min(Number(settings.duration)||120,Number(native.buffered)||0);
+ toast({tone:'error',title:t('notice.saveFailed'),body:nativeText(message||'')+(native.running?' '+t('notice.saveFailedHeld',{time:lengthText(held)}):''),timeout:0,
+  actions:native.running?[{label:t('notice.saveElsewhere'),kind:'pri',run:saveElsewhere},{label:t('rec.retry'),run:takeClip}]:[]});
+}
+const lengthText=seconds=>{const m=Math.floor(seconds/60),s=seconds%60;return m?(s?m+':'+String(s).padStart(2,'0'):t('notice.minutes',{count:m})):t('notice.seconds',{count:s});};
+async function saveElsewhere(){
+ try{const result=await call('save-elsewhere');if(!result)return;setClips(result.clips,{markNew:true});toast({title:t('toast.saved'),body:result.folder,timeout:6000});}
+ catch(error){saveFailed(error.message);}
+}
+
+// Looks at the latest state for problems worth a notice.
+let stalledSince=0;
+function watch(native){
+ const recovery=native.recovery;
+ if(recovery?.pending&&!recovery.live&&!recovery.recovering)once('recovery:'+recovery.count,()=>{
+  let seconds=0;try{seconds=(recovery.manifests||[]).reduce((sum,item)=>sum+(item.endNs&&item.startNs?Math.max(0,Number(BigInt(item.endNs)-BigInt(item.startNs))/1e9):0),0);}catch{}
+  toast({tone:'info',icon:'RotateCcw',title:t('notice.recovery'),body:seconds>=1?t('notice.recoveryBody',{time:lengthText(Math.round(seconds))}):t('notice.recoveryBodyPlain'),timeout:0,
+   actions:[{label:t('notice.recover'),kind:'pri',run:recoverReplays},{label:t('notice.notNeeded'),run:archiveReplays}]});
+ });
+ const engine=native.engineRecovery;
+ if(engine?.canRetry)once('engine:'+engine.phase+':'+engine.error,()=>toast({tone:'warn',title:t('notice.engine'),body:nativeText(engine.error||''),timeout:0,actions:[{label:t('rec.retry'),run:()=>call('engine-recovery-retry').catch(failed)}]}));
+ // A game that gives no picture for five seconds while recording. A minimised
+ // game is normal and shows only in the record block.
+ const health=native.recordingHealth?.state,game=native.focus?.isGame&&native.focus.game;
+ if(native.running&&game&&health==='stalled'){
+  stalledSince||=Date.now();
+  if(Date.now()-stalledSince>5000)once('picture:'+game,()=>toast({tone:'warn',title:t('notice.noPicture'),body:t('notice.noPictureBody'),timeout:0,
+   actions:[{label:t('rec.retry'),run:retryPicture},{label:t('notice.gameSettings'),kind:'ghost',run:()=>setState({screen:'settings',settingsTab:'advanced',overlay:{type:'games'}})}]}));
+ }else stalledSince=0;
+}
+export async function retryPicture(){try{const result=await call('capture-retry');setState(state=>({native:{...state.native,recordingHealth:result.recordingHealth}}));}catch(error){failed(error);}}
+async function recoverReplays(){try{const result=await call('recover-replays');if(result?.clips)setClips(result.clips,{markNew:true});toast({title:t('notice.recovered'),timeout:5000});}catch(error){failed(error);}}
+async function archiveReplays(){try{await call('recovery-archive');}catch(error){failed(error);}}
+
+// Free space after start and after each clip. Shown once a session.
+export async function checkDisk(){
+ try{
+  const {settings,clips}=getState(),info=await call('folder-info'),low=diskLow(info?.freeBytes,settings);
+  setState({disk:info});
+  if(!low)return;
+  once('disk',()=>{
+   const old=oldClips(clips,settings.cleanupAge),sum=totals(old),lang=currentLanguage();
+   const body=[low.fits>0?t('notice.diskFits',{count:low.fits}):t('notice.diskFull'),old.length?t('notice.diskOld',{days:settings.cleanupAge,count:old.length,size:sizeText(sum.bytes,lang)}):''].filter(Boolean).join(' ');
+   toast({tone:'warn',icon:'HardDrive',title:t('notice.diskLow',{size:sizeText(low.freeBytes,lang)}),body,timeout:0,
+    actions:old.length?[{label:t('notice.reviewOld'),run:()=>setState(state=>({screen:'clips',selection:new Set(),overlay:null,filter:{...state.filter,game:'',tag:'',favorites:false,query:'',olderThan:settings.cleanupAge,sort:'oldest'}}))}]:[]});
+  });
+ }catch{}
+}
+
 export {failed as showError};
