@@ -27,7 +27,9 @@ const DESIGN=[['tf',0,'Havada çifte vuruş',0,'21:10',120,0,1],['tf',1,'Son san
  ['cs',0,'B bölgesinde tek başına',1,'23:18',120],['mc',0,'Köy baskını',1,'22:40',120,1],['tf',2,'Uzun atlayış denemesi',1,'18:12',45],
  ['ql',1,'Ray serisi',3,'21:30',60],['sz',0,'Fabrika çalıştı',3,'17:02',30],['mc',2,'Gece madeni',4,'23:50',120],
  ['tf',2,'Merdivende sürpriz',0,'18:20',60],['cs',1,'Duman arkası',0,'17:48',120],['ql',2,'Son can',1,'17:30',60],['cs',2,'Eko turu',1,'16:05',90],['tf',1,'Yük arabası',4,'20:15',120],['ms',0,'Masaüstü kaydı',4,'12:30',30]];
-function clip(k,v,name,mtime,seconds,favorite=false){const id='mock-'+(++uid);return{id,file:'C:\\Klipler\\'+NAMES[k]+'\\'+name+'.mp4',name,displayName:'',game:NAMES[k],mtime,seconds,size:Math.round(seconds*16.4e6),resolution:'1920x1080',fps:60,tracks:4,favorite,tags:[],thumbnail:scene(k,v)};}
+// Every mock clip plays the sample from the preview server's media folder.
+const AUDIO=[{index:0,name:'Oyun',codec:'aac'},{index:1,name:'Discord',codec:'aac'},{index:2,name:'Mikrofon',codec:'aac'},{index:3,name:'Tarayıcı',codec:'aac'}];
+function clip(k,v,name,mtime,seconds,favorite=false){const id='mock-'+(++uid);return{id,file:'C:\\Klipler\\'+NAMES[k]+'\\'+name+'.mp4',name,displayName:'',game:NAMES[k],mtime,seconds:90,size:Math.round(90*13e6),resolution:'1920x1080',fps:60,tracks:4,separateAudio:true,audio:AUDIO,previewUrl:'/media/sample.mp4',favorite,tags:[],thumbnail:scene(k,v)};}
 function generate(count){
  const keys=Object.keys(NAMES),words=['Çifte vuruş','Son saniye','Köprü','Kurtarış','Ray serisi','Uzun atlayış','Baskın','Eko turu','Duman','Merdiven'],out=[];
  for(let i=0;i<count;i++){const k=keys[i%keys.length];out.push(clip(k,i%3,words[i%words.length]+' '+(i+1),Date.now()-i*3.7*3600e3,30+(i*37)%150,i%9===0));}
@@ -51,7 +53,14 @@ const handlers={
  delete:({ids})=>{const gone=clips.filter(item=>ids.includes(item.id));trash=[...gone.map(item=>({id:'t-'+item.id,clipId:item.id,originalPath:item.file,name:item.name,game:item.game,deletedAt:new Date().toISOString(),size:item.size,thumbnail:item.thumbnail,clip:item})),...trash];clips=clips.filter(item=>!ids.includes(item.id));return{deleted:gone.map(item=>item.id),failed:[],clips};},
  'trash-list':()=>trash.map(({clip,...entry})=>entry),
  'trash-restore':({ids})=>{const back=trash.filter(entry=>ids.includes(entry.id));trash=trash.filter(entry=>!ids.includes(entry.id));clips=[...clips,...back.map(entry=>entry.clip)].sort((a,b)=>b.mtime-a.mtime);return{restored:back.map(entry=>({file:entry.originalPath})),failed:[],entries:handlers['trash-list'](),clips};},
- 'trash-open':()=>null,explorer:()=>null,window:()=>null
+ 'trash-open':()=>null,explorer:()=>null,window:()=>null,
+ 'editor-audio':async({tracks})=>{await wait(150);return tracks.map(index=>({index,name:AUDIO[index].name,url:'/media/s'+index+'.flac'}));},
+ 'editor-audio-preferences':({action})=>action==='resolve'?{scope:'clip',mix:{tracks:[0,1,2],volumes:{0:.86,1:.42,2:.7,3:0}},presets:[]}:{},
+ 'editor-timeline':({id})=>{const item=clips.find(c=>c.id===id);return{id,seconds:90,frames:Array.from({length:12},(_,i)=>({time:i*7.5,url:item.thumbnail}))};},
+ 'editor-audio-waveform':({bins})=>({peaks:Array.from({length:bins},(_,i)=>Math.abs(Math.sin(i*.31)*Math.sin(i*.07)*.7+Math.sin(i*1.7)*.3))}),
+ 'export-plan':({start,end})=>({range:{start,end,duration:end-start},token:'t'}),
+ trim:async({id,start,end,targetMB,name})=>{await wait(900);const from=clips.find(c=>c.id===id),made={...from,id:'mock-'+(++uid),name,file:'C:\\Klipler\\'+from.game+'\\'+name+'.mp4',mtime:Date.now(),seconds:end-start,size:targetMB?targetMB*0.96e6:from.size*(end-start)/from.seconds};clips=[made,...clips];return{file:made.file,clips,range:{start,end}};},
+ 'clip-copy':()=>({copied:true})
 };
 window.klip={
  async call(name,...args){if(!handlers[name])throw new Error('mock: '+name);return copy(await handlers[name](...args));},

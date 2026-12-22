@@ -36,3 +36,11 @@ export function tagList(clips){
 }
 
 export function totals(clips){return{count:clips.length,bytes:clips.reduce((sum,clip)=>sum+(Number(clip.size)>0?Number(clip.size):0),0)};}
+
+export const combinedTrack=name=>/birle[şs]ik|combined|\bmix(ed)?\b/i.test(String(name||''));
+// Tracks with their own level in the editor: the separate tracks, without a combined mix.
+export function editableTracks(clip){
+ const audio=clip.audio?.length?clip.audio:Array.from({length:clip.tracks||0},(_,index)=>({index,name:'Ses '+(index+1)}));
+ const separate=audio.filter(track=>!combinedTrack(track.name));
+ return separate.length?separate:audio;
+}

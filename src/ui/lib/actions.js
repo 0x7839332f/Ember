@@ -114,3 +114,28 @@ export async function restore(ids){
 }
 export function openRecycleBin(){call('trash-open').catch(failed);}
 export function windowAction(action){call('window',action).catch(()=>{});}
+
+// ---- player ------------------------------------------------------------------
+export function openClip(id,mode='watch',panel=null){setState({screen:'player',player:{id,mode,panel},overlay:null});seen(id);}
+// Warm the separate audio tracks so they are ready when the clip opens.
+const warmed=new Set();
+export function warmAudio(clip){if(!clip?.separateAudio||warmed.has(clip.id))return;warmed.add(clip.id);call('editor-audio',{id:clip.id,tracks:(clip.audio||[]).map(track=>track.index)}).catch(()=>warmed.delete(clip.id));}
+
+const SHARE={d10:10,d50:50,d500:500};
+const fileName=name=>String(name||'klip').replace(/[<>:"/\\|?*\x00-\x1f]/g,' ').replace(/\s+/g,' ').trim().replace(/[. ]+$/,'').slice(0,150)||'klip';
+// Turns the picked range into a new clip: a Discord size, or the original
+// quality (copied without re-encoding when the range sits on keyframes).
+export async function exportRange({clip,start,end,kind,tracks,volumes}){
+ const sourceVersion={mtime:clip.mtime,size:clip.size},base={id:clip.id,start,end,sourceVersion};
+ let mode='share',targetMB=SHARE[kind];
+ if(kind==='file'){
+  mode='precise';
+  try{const fast=await call('export-plan',{...base,mode:'fast'}),frame=1/(Number(clip.fps)||60);if(Math.abs(fast.range.start-start)<=frame&&Math.abs(fast.range.end-end)<=frame)mode='fast';}catch{}
+ }
+ const plan=await call('export-plan',{...base,mode,...targetMB?{targetMB}:{}});
+ const result=await call('trim',{...base,mode,...targetMB?{targetMB}:{},name:fileName(clip.name+(kind==='file'?' kesit':' discord')),tracks,volumes,planToken:plan.token});
+ setClips(result.clips,{markNew:true});
+ return result.clips.find(item=>item.file===result.file)||{file:result.file,name:fileName(clip.name),size:0};
+}
+export async function copyToClipboard(id){await call('clip-copy',{id});}
+export {failed as showError};

@@ -13,18 +13,21 @@ const SCREENS=[['clips','Film','nav.clips'],['editor','Scissors','nav.editor'],[
 
 export function go(screen,filter={}){
  const state=getState();
+ // The editor opens the newest clip; the player shows what to do if there is none.
+ if(screen==='editor'){const newest=[...state.clips].sort((a,b)=>b.mtime-a.mtime)[0];setState({screen:'player',player:{id:newest?.id||'',mode:'edit',panel:null},selection:new Set(),overlay:null});return;}
  setState({screen,selection:new Set(),overlay:null,filter:{...state.filter,game:'',tag:'',favorites:false,query:'',...filter}});
  if(screen==='trash')loadTrash();
 }
 
 export function Sidebar(){
- const {screen,game,clips,loaded}=useStore(state=>({screen:state.screen,game:state.filter.game,clips:state.clips,loaded:state.clipsLoaded}));
+ const {screen,game,clips,loaded,mode}=useStore(state=>({screen:state.screen,game:state.filter.game,clips:state.clips,loaded:state.clipsLoaded,mode:state.player?.mode}));
  const games=useMemo(()=>gameList(clips),[clips]);
- const allClips=screen==='clips'&&!game;
+ const allClips=(screen==='clips'&&!game)||(screen==='player'&&mode==='watch');
+ const current=id=>id==='clips'?allClips:id==='editor'?screen==='player'&&mode==='edit':screen===id;
  return html`<aside class="rail">
   <div class="brand"><${Mark} size=${22}/><span>${t('app.name')}</span></div>
   <nav class="nav" aria-label=${t('nav.main')}>
-   ${SCREENS.map(([id,icon,key])=>html`<button type="button" class="row" aria-current=${(id==='clips'?allClips:screen===id)?'page':undefined} onClick=${()=>go(id)}><${Icon} name=${icon} size=${17}/>${t(key)}</button>`)}
+   ${SCREENS.map(([id,icon,key])=>html`<button type="button" class="row" aria-current=${current(id)?'page':undefined} onClick=${()=>go(id)}><${Icon} name=${icon} size=${17}/>${t(key)}</button>`)}
   </nav>
   <div class="rail-label" id="games-label">${t('nav.games')}</div>
   ${loaded&&!games.length&&html`<p class="rail-note">${t('nav.gamesEmpty')}</p>`}

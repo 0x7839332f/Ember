@@ -46,6 +46,7 @@ function fakeExecFile(file,args,options,callback){
   if(tool==='recycle-bin.exe'){const request=JSON.parse(body||'{}');current?.trashRequests.push(request);const data=request.action==='list'?(current?.trashRows||[]):null;callback?.(null,JSON.stringify({data}),'');return;}
   callback?.(new Error('unexpected tool '+tool),'','');
  });};
+ if(tool==='powershell.exe'){setImmediate(()=>{current?.clipboard.push({args:[...args],file:options?.env?.EMBER_CLIPBOARD_FILE});callback?.(null,'','');});return child;}
  if(tool!=='recycle-bin.exe')setImmediate(()=>{const out=execAnswer(file,args);if(out===null)callback?.(new Error('unexpected tool '+tool),'','');else callback?.(null,out,'');});
  return child;
 }
@@ -131,7 +132,7 @@ function fakeElectron(h){
 async function bootMain(t,{settings={},autoBuffer=false,version='0.8.22',packaged=false,argv=[],latest='0.8.22'}={}){
  if(current&&!current.exited)throw new Error('previous main process is still running');
  const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'ember-main-'));
- const h={dir,appData:path.join(dir,'appdata'),videos:path.join(dir,'videos'),version,packaged,handlers:new Map(),protocols:new Map(),shortcuts:new Map(),sent:[],dialogs:[],openAnswers:[],messageAnswers:[],shown:[],trashed:[],opened:[],balloons:[],loginItems:[],relaunched:[],spawned:[],trashRequests:[],trashRows:[],windows:[],takenKeys:[],captures:[],quitCalls:0,exited:false};
+ const h={dir,appData:path.join(dir,'appdata'),videos:path.join(dir,'videos'),version,packaged,handlers:new Map(),protocols:new Map(),shortcuts:new Map(),sent:[],dialogs:[],openAnswers:[],messageAnswers:[],shown:[],trashed:[],opened:[],balloons:[],loginItems:[],relaunched:[],spawned:[],trashRequests:[],trashRows:[],clipboard:[],windows:[],takenKeys:[],captures:[],quitCalls:0,exited:false};
  h.userData=path.join(h.appData,'Ember');h.folder=path.join(h.videos,'Ember');h.settingsFile=path.join(h.userData,'settings.json');
  h.updateTransport={json:async()=>({tag_name:'v'+latest,draft:false,prerelease:false,assets:[]}),bytes:async()=>Buffer.alloc(0),stream:async()=>{throw new Error('no download in tests');}};
  await fsp.mkdir(h.userData,{recursive:true});await fsp.mkdir(h.videos,{recursive:true});

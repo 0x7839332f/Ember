@@ -32,7 +32,7 @@ function functions(ctx){
   const [n,d]=(v.avg_frame_rate||'30/1').split('/').map(Number),seconds=Number(m.format.duration),cacheDir=previews(),hash=crypto.createHash('sha256').update(key).digest('hex'),thumb=path.join(cacheDir,hash+'.jpg');
   let thumbnailJob;
   const thumbnail=()=>thumbnailJob||=(async()=>{await fs.mkdir(cacheDir,{recursive:true});if(!sync.existsSync(thumb))await ctx.previewQueue.run(()=>ctx.run('ffmpeg',['-v','error','-n','-ss',String(Math.min(1,seconds/2)),'-i',item.file,'-frames:v','1','-vf','scale=320:-2','-q:v','4',thumb])).catch(()=>{});return sync.existsSync(thumb)?thumb:undefined;})();
-  return ctx.clipMetadata.decorate({...item,seconds,resolution:v.width+'x'+v.height,fps:n/d||30,tracks:audio.length,audio:audio.map((a,i)=>({index:i,name:a.tags?.title||a.tags?.name||a.tags?.handler_name||'Ses '+(i+1),codec:a.codec_name})),codec:v.codec_name,videoUrl:ctx.asset(needsAudioPreview(m)?()=>ctx.playbackMedia.get(item.file,m):preview),previewUrl:ctx.asset(preview),thumbnail:ctx.asset(sync.existsSync(thumb)?thumb:thumbnail),thumb:0,day:new Date(item.mtime).toDateString()===new Date().toDateString()?'today':'yesterday',clock:new Date(item.mtime).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})});
+  return ctx.clipMetadata.decorate({...item,seconds,resolution:v.width+'x'+v.height,fps:n/d||30,tracks:audio.length,separateAudio:needsAudioPreview(m),audio:audio.map((a,i)=>({index:i,name:a.tags?.title||a.tags?.name||a.tags?.handler_name||'Ses '+(i+1),codec:a.codec_name})),codec:v.codec_name,videoUrl:ctx.asset(needsAudioPreview(m)?()=>ctx.playbackMedia.get(item.file,m):preview),previewUrl:ctx.asset(preview),thumbnail:ctx.asset(sync.existsSync(thumb)?thumb:thumbnail),thumb:0,day:new Date(item.mtime).toDateString()===new Date().toDateString()?'today':'yesterday',clock:new Date(item.mtime).toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'})});
  }
  async function describe(item){
   const key=ctx.clipKey(item);
@@ -111,7 +111,15 @@ function functions(ctx){
    return{...result,media:undefined,clips:await ctx.library()};
   }finally{ctx.busy=false;}
  }
- return{clipKey,clipDescription,describe,library,updateClipMetadata,showInExplorer,deleteClips,restoreFromTrash,importClip,planExport,trimClip};
+ // Puts the clip file on the clipboard as a file, so Ctrl+V in Discord or
+ // Explorer pastes it. Windows' own Set-Clipboard does this; the path travels
+ // in an environment variable, never inside the command text.
+ function copyClip(id){
+  const clip=ctx.known.get(id);if(!clip)throw new Error('Klip bulunamadı');
+  const shell=path.join(ctx.process.env.SystemRoot||'C:\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe');
+  return new Promise((resolve,reject)=>{ctx.execFile(shell,['-NoLogo','-NoProfile','-NonInteractive','-STA','-Command','Set-Clipboard -LiteralPath $env:EMBER_CLIPBOARD_FILE'],{windowsHide:true,timeout:15000,env:{...ctx.process.env,EMBER_CLIPBOARD_FILE:clip.file}},error=>error?reject(new Error('Klip panoya kopyalanamadı.')):resolve({copied:true,file:clip.file}));});
+ }
+ return{clipKey,clipDescription,describe,library,updateClipMetadata,showInExplorer,deleteClips,restoreFromTrash,importClip,planExport,trimClip,copyClip};
 }
 
 function create(ctx){
@@ -124,7 +132,7 @@ function create(ctx){
  ctx.recycle=new WindowsTrash({historyFile:path.join(userData,'trash-history.json'),root:()=>ctx.state.folder,helper:path.join(ctx.toolDir,'recycle-bin.exe')});
  ctx.trashMedia=new TrashMedia({trash:ctx.recycle,cacheDir,run,probe,asset,revoke});
  ctx.editorAudio=new EditorAudio({cacheDir,resolve,run,asset,revoke});
- ctx.playbackMedia=new PlaybackMedia({cacheDir,run,probe,queue:job=>ctx.previewQueue.run(job)});
+ ctx.playbackMedia=new PlaybackMedia({cacheDir,run,probe,queue:job=>ctx.previewQueue.run(job,{first:true})});
  ctx.timeline=new TimelinePreviews({cacheDir,resolve,run,asset,revoke});
  ctx.projectTransfers=new ProjectTransfer({directory:path.join(userData,'project-imports'),resolveClip:resolve,getEditor:()=>ctx.state?.editorExecutable||'',probe});
  ctx.projectTransfers.on('change',jobs=>ctx.status('',{projectTransfers:jobs}));
@@ -139,6 +147,7 @@ function register(ctx){
  handle('project-transfer-start',payload=>ctx.trackOperation(()=>ctx.projectTransfers.create(payload)));
  handle('project-transfer-retry',({requestId})=>ctx.trackOperation(()=>ctx.projectTransfers.retry(requestId)));
  handle('explorer',id=>ctx.showInExplorer(id));
+ handle('clip-copy',({id}={})=>ctx.copyClip(id));
  handle('delete',payload=>ctx.deleteClips(payload));
  handle('trash-list',async()=>ctx.trashMedia.entries(await ctx.recycle.list()));
  handle('trash-preview',({id})=>ctx.trashMedia.preview(id));

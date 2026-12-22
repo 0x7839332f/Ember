@@ -8,7 +8,7 @@ import {useStore,setState,getState} from '../lib/store.js';
 import {visibleClips,groupByDay,tagList,totals} from '../lib/library.js';
 import {gridRows,visibleRows,neighbour} from '../lib/layout.js';
 import {duration,size,clipTime,monthName,lengthWords} from '../lib/format.js';
-import {takeClip,toggleRecording,setFavorite,showInFolder,deleteClips,seen,toast} from '../lib/actions.js';
+import {takeClip,toggleRecording,setFavorite,showInFolder,deleteClips,seen,openClip,warmAudio} from '../lib/actions.js';
 import {go} from '../components/sidebar.js';
 
 const DENSITIES=['small','medium','large'];
@@ -35,22 +35,22 @@ function pick(id,{shift=false,toggle=false}={},order){
 // The clips an action applies to: the selection if the clip is part of it.
 function targets(id){const {selection}=getState();return selection.has(id)?[...selection]:[id];}
 
-function openClip(){toast({tone:'info',title:t('soon.title'),body:t('soon.body',{screen:t('menu.watch')}),timeout:4000});}
 
-export function clipMenuItems(ids){
+// player: the menu inside the player, which has its own watch, edit and share buttons.
+export function clipMenuItems(ids,{player=false,afterDelete}={}){
  const {clips}=getState(),chosen=clips.filter(clip=>ids.includes(clip.id)),one=chosen.length===1,allFavorite=chosen.every(clip=>clip.favorite);
- const soon={disabled:true,disabledHint:t('menu.soon')};
  return[
-  {icon:'Play',label:t('menu.watch'),hint:'Enter',...soon},
-  {icon:'Scissors',label:t('menu.edit'),hint:'E',...soon},
-  {icon:'Copy',label:t('menu.share'),hint:'D',...soon},
-  'sep',
-  {icon:'Star',label:allFavorite?t('card.removeFavorite'):t('card.addFavorite'),hint:'F',run:()=>setFavorite(ids,!allFavorite)},
+  ...(player||!one?[]:[
+   {icon:'Play',label:t('menu.watch'),hint:'Enter',run:()=>openClip(ids[0])},
+   {icon:'Scissors',label:t('menu.edit'),hint:'E',run:()=>openClip(ids[0],'edit')},
+   {icon:'Copy',label:t('menu.share'),hint:'D',run:()=>openClip(ids[0],'edit','share')},
+   'sep']),
+  ...(player?[]:[{icon:'Star',label:allFavorite?t('card.removeFavorite'):t('card.addFavorite'),hint:'F',run:()=>setFavorite(ids,!allFavorite)}]),
   ...(one?[{icon:'Pencil',label:t('menu.rename'),hint:'F2',run:()=>setState({overlay:{type:'rename',id:ids[0]}})}]:[]),
   {icon:'Tag',label:t('menu.tag'),hint:'T',run:()=>setState({overlay:{type:'tag',ids}})},
   ...(one?[{icon:'Folder',label:t('menu.folder'),run:()=>showInFolder(ids[0])}]:[]),
   'sep',
-  {icon:'Trash2',label:t('menu.delete'),hint:'Del',run:()=>deleteClips(ids)}
+  {icon:'Trash2',label:t('menu.delete'),hint:'Del',run:async()=>{await deleteClips(ids);afterDelete?.();}}
  ];
 }
 function openMenu(id,x,y){
@@ -62,13 +62,13 @@ function openMenu(id,x,y){
 const ClipCard=memo(function ClipCard({clip,selected,fresh,picking,order,focused}){
  const [hover,setHover]=useState(false),[progress,setProgress]=useState(0),[loaded,setLoaded]=useState(false),timer=useRef(),video=useRef();
  useEffect(()=>()=>clearTimeout(timer.current),[]);
- const enter=()=>{clearTimeout(timer.current);timer.current=setTimeout(()=>{setHover(true);if(fresh)seen(clip.id);},140);};
+ const enter=()=>{clearTimeout(timer.current);timer.current=setTimeout(()=>{setHover(true);if(fresh)seen(clip.id);warmAudio(clip);},140);};
  const leave=()=>{clearTimeout(timer.current);setHover(false);setProgress(0);};
  const time=hover&&progress>0?duration(progress)+' / '+duration(clip.seconds):duration(clip.seconds);
  const classes=['card',hover&&'hover',selected&&'selected'].filter(Boolean).join(' ');
  return html`<div class=${classes} onMouseEnter=${enter} onMouseLeave=${leave} onContextMenu=${event=>{event.preventDefault();openMenu(clip.id,event.clientX,event.clientY);}}>
   <button type="button" class="thumb" data-clip=${clip.id} tabindex=${focused?0:-1} aria-label=${t('card.label',{name:clip.name,duration:duration(clip.seconds)})} aria-pressed=${picking?String(selected):undefined}
-   onClick=${event=>pick(clip.id,{shift:event.shiftKey,toggle:event.ctrlKey||event.metaKey},order)} onDblClick=${openClip} onFocus=${()=>setState({focusId:clip.id})}>
+   onClick=${event=>{if(event.shiftKey||event.ctrlKey||event.metaKey||picking)pick(clip.id,{shift:event.shiftKey,toggle:true},order);else openClip(clip.id);}} onFocus=${()=>setState({focusId:clip.id})}>
    ${clip.thumbnail&&html`<img src=${clip.thumbnail} alt="" decoding="async" class=${loaded?'loaded':''} onLoad=${()=>setLoaded(true)} draggable="false"/>`}
    ${hover&&clip.previewUrl&&html`<video ref=${video} src=${clip.previewUrl} muted autoplay loop playsinline onTimeUpdate=${event=>setProgress(event.currentTarget.currentTime)}></video>`}
    ${hover&&html`<span class="progress"><span style=${{width:Math.min(100,progress/(clip.seconds||1)*100)+'%'}}></span></span>`}
@@ -117,7 +117,9 @@ function ClipGrid({groups,density,order}){
   if(!current)return;
   const ids=targets(current),key=event.key.toLowerCase(),plain=!event.ctrlKey&&!event.altKey&&!event.metaKey;
   if(event.key===' '){event.preventDefault();pick(current,{toggle:true},order);}
-  else if(event.key==='Enter'){event.preventDefault();openClip();}
+  else if(event.key==='Enter'){event.preventDefault();openClip(current);}
+  else if(key==='e'&&plain){event.preventDefault();openClip(current,'edit');}
+  else if(key==='d'&&plain){event.preventDefault();openClip(current,'edit','share');}
   else if(event.key==='Delete'){event.preventDefault();deleteClips(ids);}
   else if(event.key==='F2'){event.preventDefault();if(ids.length===1)setState({overlay:{type:'rename',id:ids[0]}});}
   else if(key==='f'&&plain){event.preventDefault();const {clips}=getState(),all=clips.filter(clip=>ids.includes(clip.id)).every(clip=>clip.favorite);setFavorite(ids,!all);}

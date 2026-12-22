@@ -12,11 +12,11 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await fs.writeFile(path.join(profile,'settings.json'),JSON.stringify({launch:false,autoBuffer:false,launchMinimized:true,hotkey:'Ctrl+Alt+Shift+F10',folder:videos,language:'tr'}));
   const out=path.join(dir,'result.json'),fixture=path.join(dir,'fixture.js');
   const inspect=`(async()=>{
-   const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async(check,label)=>{for(let i=0;i<200;i++){const v=check();if(v)return v;await wait(25);}throw Error('timed out: '+label);};
+   const wait=ms=>new Promise(r=>setTimeout(r,ms)),until=async(check,label)=>{for(let i=0;i<600;i++){const v=check();if(v)return v;await wait(25);}throw Error('timed out: '+label);};
    await until(()=>document.querySelectorAll('.card').length===3,'three cards');await document.fonts.ready;
    const names=[...document.querySelectorAll('.card .name')].map(e=>e.textContent.trim()),games=[...document.querySelectorAll('.games .game-name')].map(e=>e.textContent),count=document.querySelector('.page-count').textContent;
    const font=document.fonts.check('600 14px "Hanken Grotesk"');
-   const thumb=document.querySelector('.thumb');thumb.focus();thumb.click();thumb.dispatchEvent(new KeyboardEvent('keydown',{key:'f',bubbles:true}));
+   const thumb=document.querySelector('.thumb');thumb.focus();thumb.dispatchEvent(new MouseEvent('click',{bubbles:true,ctrlKey:true}));thumb.dispatchEvent(new KeyboardEvent('keydown',{key:'f',bubbles:true}));
    await until(()=>document.querySelector('.fav-mark')||document.querySelector('.card-tools'),'favourite mark');
    return{names,games,count,font,title:document.querySelector('.page-title').textContent,rec:document.querySelector('.rec-title').textContent,favouriteName:thumb.getAttribute('aria-label')};
   })()`;

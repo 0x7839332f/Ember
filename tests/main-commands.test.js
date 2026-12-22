@@ -5,7 +5,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {bootMain}=require('./helpers/main-harness');
 
-const COMMANDS=['audio','capture-displays','clip-metadata','delete','editor-audio','editor-audio-preferences','editor-audio-waveform','editor-audio-waveform-cancel','editor-timeline','engine-recovery-retry','engine-recovery-state','explorer','export-plan','game-catalog-refresh','game-profile-remove','game-profile-save','game-profiles','import','init','library','notification-sound-import','project-editor-select','project-transfer-retry','project-transfer-start','project-transfer-state','recover-replays','recovery-archive','recovery-state','save','settings','storage-info','toggle','trash-list','trash-open','trash-preview','trash-restore','trim','update-check','update-download','update-install','update-login','update-state','window'];
+const COMMANDS=['audio','capture-displays','clip-copy','clip-metadata','delete','editor-audio','editor-audio-preferences','editor-audio-waveform','editor-audio-waveform-cancel','editor-timeline','engine-recovery-retry','engine-recovery-state','explorer','export-plan','game-catalog-refresh','game-profile-remove','game-profile-save','game-profiles','import','init','library','notification-sound-import','project-editor-select','project-transfer-retry','project-transfer-start','project-transfer-state','recover-replays','recovery-archive','recovery-state','save','settings','storage-info','toggle','trash-list','trash-open','trash-preview','trash-restore','trim','update-check','update-download','update-install','update-login','update-state','window'];
 
 test('the window can reach exactly the known commands, and nothing else can reach them',async t=>{
  const h=await bootMain(t);
@@ -126,6 +126,14 @@ test('clips can be shown in Explorer, renamed and moved to the Recycle Bin',asyn
  assert.deepEqual(removed.deleted,[clip.id]);assert.deepEqual(removed.clips,[]);assert.deepEqual(h.trashed,[file]);assert.equal(fs.existsSync(file),false);
  assert(JSON.parse(fs.readFileSync(path.join(h.userData,'trash-history.json'),'utf8')).files.includes(file));
  await assert.rejects(h.call('delete',{ids:[]}),/Silinecek klip seçilmedi/);
+});
+
+test('a clip can be put on the clipboard as a file, and unknown clips are refused',async t=>{
+ const h=await bootMain(t);const file=h.clipFile('Game/first.mp4');const [clip]=await h.call('library');
+ assert.equal(clip.separateAudio,false);
+ assert.deepEqual(await h.call('clip-copy',{id:clip.id}),{copied:true,file});
+ assert.equal(h.clipboard.length,1);assert.equal(h.clipboard[0].file,file);assert(!h.clipboard[0].args.join(' ').includes(file),'the path is not part of the command');
+ await assert.rejects(h.call('clip-copy',{id:'missing'}),/Klip bulunamadı/);
 });
 
 test('importing a video adds it to the library under imports, and cancelling does nothing',async t=>{

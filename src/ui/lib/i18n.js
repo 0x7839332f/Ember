@@ -26,6 +26,17 @@ const STRINGS={
   'toast.deleted':'Klip silindi','toast.deletedMany':'{count} klip silindi','toast.deletedBody':'“{name}” çöp kutusunda.','toast.deletedManyBody':'Çöp kutusundan geri alabilirsin.','toast.undo':'Geri al',
   'toast.restored':'Geri alındı','toast.saved':'Klip kaydedildi','toast.error':'Olmadı','toast.dismiss':'Kapat',
   'soon.title':'Bu ekran yolda','soon.body':'{screen} yeni arayüze sonraki aşamada gelecek. O zamana kadar eski arayüzde.',
+  'player.back':'Kliplere dön','player.edit':'Düzenle','player.share':'Paylaş','player.play':'Oynat','player.pause':'Duraklat','player.back5':'5 saniye geri','player.forward5':'5 saniye ileri',
+  'player.mute':'Sesi kapat','player.unmute':'Sesi aç','player.volume':'Ses düzeyi','player.speed':'Oynatma hızı {speed}','player.fullscreen':'Tam ekran','player.position':'Konum',
+  'player.nav':'Önceki ve sonraki klip','player.prev':'Önceki klip','player.next':'Sonraki klip','player.tracks':'{count} ses izi','player.format':'{resolution}, {fps} FPS',
+  'player.today':'bugün {time}','player.yesterday':'dün {time}','player.audioLoading':'Ayrı ses izleri hazırlanıyor…','player.undo':'Geri al','player.redo':'Yinele','player.missing':'Klip bulunamadı',
+  'editor.in':'Başı burası','editor.out':'Sonu burası','editor.seconds':'{seconds} saniye','editor.start':'Kesim başlangıcı','editor.end':'Kesim bitişi','editor.timeline':'Zaman çizelgesi',
+  'editor.sounds':'Sesler','editor.off':'Kapalı','editor.level':'{name} ses düzeyi','editor.remember':'Yeni kliplerde hep böyle olsun','editor.noClip':'Düzenlenecek klip yok','editor.noClipBody':'Bir klip aldığında burada kesip paylaşabilirsin.',
+  'share.title':'Paylaş','share.close':'Paylaş panelini kapat','share.kind':'Paylaşma biçimi','share.discord':'Discord','share.discordHint':'Küçük dosya, hızlı gider','share.discord50':'Discord, daha net','share.discord50Hint':'Daha yüksek sınır gerekir',
+  'share.discord500':'Discord, en net','share.discord500Hint':'En yüksek sınır gerekir','share.file':'Dosya olarak kaydet','share.fileHint':'Özgün kalite, küçültülmez',
+  'share.note':'Seçtiğin {seconds} saniye yeni dosya olur. Özgün klip olduğu gibi kalır.','share.prepare':'Hazırla ve kopyala','share.save':'Kaydet','share.working':'Hazırlanıyor…',
+  'share.ready':'Discord için hazır','share.saved':'Kaydedildi','share.copied':'Panoya kopyalandı','share.paste':'Discord’a geç, {keys} ile yapıştır. Dosya {size}, sınırın altında.','share.savedBody':'“{name}” kütüphanende. Dosya {size}.',
+  'share.copyAgain':'Yeniden kopyala','share.copy':'Panoya kopyala','share.folder':'Klasörde göster',
   'time.now':'az önce'
  },
  en:{
@@ -54,6 +65,17 @@ const STRINGS={
   'toast.deleted':'Clip deleted','toast.deletedMany':'{count} clips deleted','toast.deletedBody':'“{name}” is in the trash.','toast.deletedManyBody':'You can restore them from the trash.','toast.undo':'Undo',
   'toast.restored':'Restored','toast.saved':'Clip saved','toast.error':'That did not work','toast.dismiss':'Dismiss',
   'soon.title':'This screen is on its way','soon.body':'{screen} comes to the new interface in a later stage. Until then it is in the old one.',
+  'player.back':'Back to clips','player.edit':'Edit','player.share':'Share','player.play':'Play','player.pause':'Pause','player.back5':'Back 5 seconds','player.forward5':'Forward 5 seconds',
+  'player.mute':'Mute','player.unmute':'Unmute','player.volume':'Volume','player.speed':'Playback speed {speed}','player.fullscreen':'Full screen','player.position':'Position',
+  'player.nav':'Previous and next clip','player.prev':'Previous clip','player.next':'Next clip','player.tracks':'{count} audio tracks','player.format':'{resolution}, {fps} FPS',
+  'player.today':'today {time}','player.yesterday':'yesterday {time}','player.audioLoading':'Preparing separate audio tracks…','player.undo':'Undo','player.redo':'Redo','player.missing':'Clip not found',
+  'editor.in':'Start here','editor.out':'End here','editor.seconds':'{seconds} seconds','editor.start':'Cut start','editor.end':'Cut end','editor.timeline':'Timeline',
+  'editor.sounds':'Audio','editor.off':'Off','editor.level':'{name} level','editor.remember':'Use this for new clips too','editor.noClip':'No clip to edit','editor.noClipBody':'Once you take a clip, you can trim and share it here.',
+  'share.title':'Share','share.close':'Close the share panel','share.kind':'How to share','share.discord':'Discord','share.discordHint':'Small file, sends fast','share.discord50':'Discord, sharper','share.discord50Hint':'Needs a higher upload limit',
+  'share.discord500':'Discord, sharpest','share.discord500Hint':'Needs the highest upload limit','share.file':'Save as a file','share.fileHint':'Original quality, not shrunk',
+  'share.note':'The {seconds} seconds you picked become a new file. The original clip stays as it is.','share.prepare':'Prepare and copy','share.save':'Save','share.working':'Preparing…',
+  'share.ready':'Ready for Discord','share.saved':'Saved','share.copied':'Copied to the clipboard','share.paste':'Switch to Discord and paste with {keys}. The file is {size}, under the limit.','share.savedBody':'“{name}” is in your library. The file is {size}.',
+  'share.copyAgain':'Copy again','share.copy':'Copy to clipboard','share.folder':'Show in folder',
   'time.now':'just now'
  }
 };

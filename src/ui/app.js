@@ -12,6 +12,7 @@ import {Menu,TextDialog,ConfirmDialog,Toasts} from './components/overlays.js';
 import {ClipsScreen} from './screens/clips.js';
 import {TrashScreen} from './screens/trash.js';
 import {SoonScreen} from './screens/soon.js';
+import {PlayerScreen} from './screens/player.js';
 import {duration} from './lib/format.js';
 
 function TitleBar(){
@@ -48,7 +49,7 @@ function App(){
   <${Sidebar}/>
   <main class="main">
    <${TitleBar}/>
-   ${screen==='clips'?html`<${ClipsScreen}/>`:screen==='trash'?html`<${TrashScreen}/>`:html`<${SoonScreen} screen=${screen}/>`}
+   ${screen==='clips'?html`<${ClipsScreen}/>`:screen==='trash'?html`<${TrashScreen}/>`:screen==='player'?html`<${PlayerScreen}/>`:html`<${SoonScreen} screen=${screen}/>`}
   </main>
   <${Overlay}/>
   <${Toasts} toasts=${toasts}/>

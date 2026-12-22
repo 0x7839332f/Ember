@@ -3,7 +3,7 @@
 // other through it and tests can run any part without Electron.
 const electron=require('electron');
 const {app,protocol}=electron;
-const path=require('node:path'),{spawn}=require('node:child_process');
+const path=require('node:path'),{spawn,execFile}=require('node:child_process');
 const files=require('./files');
 const {saveReplay}=require('./replay-save');
 const {reconcileStartup}=require('./startup');
@@ -20,7 +20,7 @@ if(!app.requestSingleInstanceLock()){app.quit();process.exit(0);}
 const root=path.join(__dirname,'..');
 const ctx={
  electron,app,dialog:electron.dialog,shell:electron.shell,globalShortcut:electron.globalShortcut,Menu:electron.Menu,ipcMain:electron.ipcMain,
- process,console,spawn,files,saveReplay,
+ process,console,spawn,execFile,files,saveReplay,
  root,toolDir:path.join(root,'tools'),stateFile:path.join(app.getPath('userData'),'settings.json'),
  // Window, tray, capture engine and settings, set once the app is ready.
  win:null,tray:null,capture:null,state:null,timer:null,updateTimer:null,
