@@ -84,6 +84,7 @@ function register(ctx){
  handle('update-state',async()=>{await ctx.refreshInstallHistory();return ctx.updates.state();});
  handle('update-check',async()=>{await ctx.refreshInstallHistory();return ctx.updates.check({manual:true,source:'manual'});});
  handle('update-download',()=>ctx.updates.download());
+ handle('update-cancel',()=>ctx.updates.cancelDownload());
  handle('update-login',()=>ctx.updates.login());
  handle('update-install',()=>ctx.applyUpdate());
 }

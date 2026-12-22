@@ -9,7 +9,8 @@ import {useStore,setState,getState} from './lib/store.js';
 import {start,windowAction,rename,addTag,stopRecording} from './lib/actions.js';
 import {Sidebar} from './components/sidebar.js';
 import {Menu,TextDialog,ConfirmDialog,Toasts} from './components/overlays.js';
-import {HotkeyDialog,NotesDialog,InstallDialog,LicensesDialog,GamesDialog} from './components/settings-dialogs.js';
+import {HotkeyDialog,NotesDialog,LicensesDialog,GamesDialog} from './components/settings-dialogs.js';
+import {UpdateDialog} from './components/update-dialog.js';
 import {Welcome} from './components/welcome.js';
 import {SettingsScreen} from './screens/settings.js';
 import {ClipsScreen} from './screens/clips.js';
@@ -35,7 +36,7 @@ function Overlay(){
  if(overlay.type==='tag')return html`<${TextDialog} title=${t('tag.title')} placeholder=${t('tag.placeholder')} submit=${t('tag.add')} maxLength=${40} onSubmit=${tag=>addTag(overlay.ids,tag)} onClose=${close}/>`;
  if(overlay.type==='hotkey')return html`<${HotkeyDialog} onSave=${overlay.onSave} onClose=${close}/>`;
  if(overlay.type==='notes')return html`<${NotesDialog} version=${overlay.version} notes=${overlay.notes} onClose=${close}/>`;
- if(overlay.type==='install')return html`<${InstallDialog} onClose=${close}/>`;
+ if(overlay.type==='update')return html`<${UpdateDialog} onClose=${close}/>`;
  if(overlay.type==='licenses')return html`<${LicensesDialog} license=${overlay.license} notices=${overlay.notices} onClose=${close}/>`;
  if(overlay.type==='games')return html`<${GamesDialog} onClose=${close}/>`;
  if(overlay.type==='stop')return html`<${ConfirmDialog} title=${t('stop.title')} body=${t('stop.body',{time:duration(native.buffered||0)})} onClose=${close} actions=${[

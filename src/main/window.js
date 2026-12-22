@@ -8,6 +8,9 @@ const {shouldStartHidden}=require('../startup');
 
 const SRC=path.join(__dirname,'..');
 const DEVICE_LOGIN=new Set(['https://github.com/login/device','https://github.com/login/device/']);
+// The start-up card appears only when the window takes longer than this to load,
+// so a quick start never flashes it.
+const SPLASH_AFTER_MS=350;
 // The new interface (src/ui) opens only with --new-ui or EMBER_NEW_UI=1 while
 // it is being built; the old one stays the default.
 function interfacePage({argv=process.argv,env=process.env}={}){
@@ -50,13 +53,39 @@ function functions(ctx){
   else if(action==='maximize')win.isMaximized()?win.unmaximize():win.maximize();
   else if(action==='close')win.close();
  }
+ // A small card with the mark while the main window loads. It never takes focus
+ // from a game and is gone as soon as the main window shows.
+ function showSplash(){
+  const {BrowserWindow}=ctx.electron;if(ctx.splash||!BrowserWindow||ctx.win?.isVisible())return;
+  const lang=ctx.state.language==='en'?'en':'tr',data={label:lang==='en'?'Starting':'Açılıyor',version:ctx.app.getVersion(),lang};
+  const splash=ctx.splash=new BrowserWindow({width:440,height:260,show:false,frame:false,resizable:false,minimizable:false,maximizable:false,fullscreenable:false,skipTaskbar:true,center:true,backgroundColor:'#1b1c1b',title:'Ember',icon:path.join(SRC,'icon.ico'),webPreferences:{contextIsolation:true,nodeIntegration:false,sandbox:true}});
+  splash.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  splash.webContents.on('will-navigate',e=>e.preventDefault());
+  splash.once('ready-to-show',()=>{if(ctx.splash===splash&&!splash.isDestroyed())splash.showInactive();});
+  splash.loadFile(path.join(SRC,'ui','splash.html'),{hash:JSON.stringify(data)}).catch(()=>{});
+ }
+ function closeSplash(){
+  clearTimeout(ctx.splashTimer);ctx.splashTimer=null;
+  const splash=ctx.splash;ctx.splash=null;
+  if(splash&&!splash.isDestroyed())splash.destroy();
+ }
  async function createWindow(){
   const {BrowserWindow}=ctx.electron;
-  const win=ctx.win=new BrowserWindow({width:1280,height:800,minWidth:850,minHeight:650,show:!ctx.updateContext&&(ctx.revealRequested||!ctx.state.welcomeDone&&ctx.newInterface||!shouldStartHidden(ctx.state,ctx.process.argv)),backgroundColor:'#19171d',frame:false,title:'Ember',icon:path.join(SRC,'icon.ico'),autoHideMenuBar:true,webPreferences:{preload:path.join(SRC,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+  const visible=!ctx.updateContext&&(ctx.revealRequested||!ctx.state.welcomeDone&&ctx.newInterface||!shouldStartHidden(ctx.state,ctx.process.argv));
+  // The new interface opens hidden and shows once it has drawn, with the card
+  // standing in if that takes a moment.
+  const waitForPaint=visible&&ctx.newInterface;
+  const win=ctx.win=new BrowserWindow({width:1280,height:800,minWidth:850,minHeight:650,show:visible&&!waitForPaint,backgroundColor:ctx.newInterface?'#181918':'#19171d',frame:false,title:'Ember',icon:path.join(SRC,'icon.ico'),autoHideMenuBar:true,webPreferences:{preload:path.join(SRC,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
   win.webContents.setWindowOpenHandler(({url})=>{if(DEVICE_LOGIN.has(url))ctx.shell.openExternal(url).catch(error=>ctx.status(error.message));return{action:'deny'};});
   const page=interfacePage({argv:ctx.process.argv,env:ctx.process.env});
   win.webContents.on('will-navigate',(e,url)=>{if(url!==pathToFileURL(page).href)e.preventDefault();});
-  await win.loadFile(page);
+  win.on('show',()=>ctx.closeSplash());
+  if(waitForPaint){
+   const reveal=()=>{ctx.closeSplash();if(!win.isDestroyed()&&!win.isVisible())win.show();};
+   win.once('ready-to-show',reveal);
+   ctx.splashTimer=setTimeout(()=>ctx.showSplash(),SPLASH_AFTER_MS);
+   try{await win.loadFile(page);}finally{reveal();}
+  }else await win.loadFile(page);
  }
  // Called once the window has loaded: the per-second tick and window events.
  function watchWindow(){
@@ -66,7 +95,7 @@ function functions(ctx){
   win.on('close',e=>{if(!ctx.quitting){e.preventDefault();win.hide();}});
   for(const name of ['show','restore'])win.on(name,()=>ctx.status(''));
  }
- return{showMainWindow,windowShowing,status,tick,confirmRecoveryDiscard,windowAction,createWindow,watchWindow};
+ return{showMainWindow,windowShowing,status,tick,confirmRecoveryDiscard,windowAction,showSplash,closeSplash,createWindow,watchWindow};
 }
 
 function create(ctx){ctx.newInterface=interfacePage({argv:ctx.process.argv,env:ctx.process.env})===path.join(SRC,'ui','index.html');}

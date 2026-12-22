@@ -35,6 +35,8 @@ try {
   ) -join '|'
   $packager=Join-Path $projectRoot 'tools/build-deps/npm-lock/node_modules/@electron/packager/bin/electron-packager.mjs'
   if(-not (Test-Path -LiteralPath $packager)){$packager=Join-Path $projectRoot 'node_modules/@electron/packager/bin/electron-packager.mjs'}
+  # A packager kept outside the project can be named instead.
+  if($env:EMBER_PACKAGER){$packager=$env:EMBER_PACKAGER}
   node $packager . Ember --platform=win32 --arch=x64 --electron-version=44.10.1 "--out=$outputRoot" --icon=src/icon.ico --no-asar --overwrite --prune=false "--ignore=$ignore"
   if ($LASTEXITCODE -ne 0) { throw 'Packaging failed' }
   if (-not (Test-Path -LiteralPath (Join-Path $packagedRoot 'resources/app/engine/obs/bin/64bit/Ember.Capture.exe'))) { throw 'Packaged capture service missing' }

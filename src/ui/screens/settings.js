@@ -158,9 +158,9 @@ function GeneralPage(){
  let line=t('update.idle'),buttons=html`<${Button} onClick=${()=>run('update-check')}>${t('update.check')}<//>`;
  if(u.status==='checking'){line=t('update.checking');buttons=null;}
  else if(u.status==='current'){line=u.checkedAt?t('update.currentAt',{time:new Date(u.checkedAt).toLocaleTimeString(lang==='en'?'en-GB':'tr-TR',{hour:'2-digit',minute:'2-digit'})}):t('update.current');}
- else if(u.status==='available'){line=t('update.available',{version:u.latestVersion});buttons=html`${u.notes&&html`<${Button} onClick=${()=>setState({overlay:{type:'notes',version:u.latestVersion,notes:u.notes}})}>${t('update.notes')}<//>`}<${Button} kind="pri" onClick=${()=>run('update-download')}>${t('update.download')}<//>`;}
- else if(u.status==='downloading'){line=t('update.downloading',{version:u.latestVersion,percent:Math.round((Number(u.progress)||0)*100)});buttons=null;}
- else if(u.status==='ready'){line=t('update.ready',{version:u.latestVersion});buttons=html`${u.notes&&html`<${Button} onClick=${()=>setState({overlay:{type:'notes',version:u.latestVersion,notes:u.notes}})}>${t('update.notes')}<//>`}<${Button} kind="pri" onClick=${()=>setState({overlay:{type:'install'}})}>${t('update.install')}<//>`;}
+ else if(u.status==='available'){line=t('update.available',{version:u.latestVersion});buttons=html`${u.notes&&html`<${Button} onClick=${()=>setState({overlay:{type:'notes',version:u.latestVersion,notes:u.notes}})}>${t('update.notes')}<//>`}<${Button} kind="pri" onClick=${()=>{setState({overlay:{type:'update'}});run('update-download');}}>${t('update.download')}<//>`;}
+ else if(u.status==='downloading'){line=t('update.downloading',{version:u.latestVersion,percent:Math.round((Number(u.progress)||0)*100)});buttons=html`<${Button} onClick=${()=>setState({overlay:{type:'update'}})}>${t('upd.show')}<//>`;}
+ else if(u.status==='ready'){line=t('update.ready',{version:u.latestVersion});buttons=html`${u.notes&&html`<${Button} onClick=${()=>setState({overlay:{type:'notes',version:u.latestVersion,notes:u.notes}})}>${t('update.notes')}<//>`}<${Button} kind="pri" onClick=${()=>setState({overlay:{type:'update'}})}>${t('update.install')}<//>`;}
  else if(u.status==='installing'){line=t('update.installing');buttons=null;}
  else if(u.status==='error'||u.status==='auth-required'){line=u.error||t('update.failed');}
  return html`

@@ -110,7 +110,7 @@ function fakeElectron(h){
    if(!h.window)h.window=this;else h.overlays.push(this);
    const contents=new EventEmitter();contents.mainFrame={};contents.send=(channel,data)=>{h.sent.push({channel,data,at:Date.now()});};contents.isDestroyed=()=>this.destroyed;contents.setWindowOpenHandler=fn=>{this.openHandler=fn;};contents.executeJavaScript=async()=>true;this.webContents=contents;
   }
-  async loadFile(file,options){this.loaded=file;this.loadOptions=options;}
+  async loadFile(file,options){this.loaded=file;this.loadOptions=options;if(this===h.window&&h.loadDelay)await new Promise(resolve=>setTimeout(resolve,h.loadDelay));}
   setIgnoreMouseEvents(value){this.ignoresMouse=value;}setContentProtection(value){this.contentProtected=value;}setAlwaysOnTop(value,level){this.onTop=[value,level];}
   showInactive(){this.visible=true;this.shownInactive=true;}destroy(){this.destroyed=true;this.visible=false;}
   isDestroyed(){return this.destroyed;}isVisible(){return this.visible;}isMinimized(){return this.minimized;}isFocused(){return this.focused;}isMaximized(){return this.maximized;}
@@ -138,10 +138,10 @@ function fakeElectron(h){
  *  autoBuffer: shortcut for settings.autoBuffer (default false, so tests start stopped)
  *  show: whether the window starts visible (default true)
  */
-async function bootMain(t,{settings={},autoBuffer=false,version='0.8.22',packaged=false,argv=[],env={},latest='0.8.22',fresh=false}={}){
+async function bootMain(t,{settings={},autoBuffer=false,version='0.8.22',packaged=false,argv=[],env={},latest='0.8.22',fresh=false,loadDelay=0}={}){
  if(current&&!current.exited)throw new Error('previous main process is still running');
  const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'ember-main-'));
- const h={dir,appData:path.join(dir,'appdata'),videos:path.join(dir,'videos'),version,packaged,handlers:new Map(),protocols:new Map(),shortcuts:new Map(),sent:[],dialogs:[],openAnswers:[],messageAnswers:[],shown:[],trashed:[],opened:[],balloons:[],loginItems:[],relaunched:[],spawned:[],trashRequests:[],trashRows:[],clipboard:[],windows:[],overlays:[],openedPaths:[],microphoneRequests:[],microphoneRows:[],takenKeys:[],captures:[],quitCalls:0,exited:false};
+ const h={dir,appData:path.join(dir,'appdata'),videos:path.join(dir,'videos'),version,packaged,handlers:new Map(),protocols:new Map(),shortcuts:new Map(),sent:[],dialogs:[],openAnswers:[],messageAnswers:[],shown:[],trashed:[],opened:[],balloons:[],loginItems:[],relaunched:[],spawned:[],trashRequests:[],trashRows:[],clipboard:[],windows:[],overlays:[],loadDelay,openedPaths:[],microphoneRequests:[],microphoneRows:[],takenKeys:[],captures:[],quitCalls:0,exited:false};
  h.userData=path.join(h.appData,'Ember');h.folder=path.join(h.videos,'Ember');h.settingsFile=path.join(h.userData,'settings.json');
  h.updateTransport={json:async()=>({tag_name:'v'+latest,draft:false,prerelease:false,assets:[]}),bytes:async()=>Buffer.alloc(0),stream:async()=>{throw new Error('no download in tests');}};
  await fsp.mkdir(h.userData,{recursive:true});await fsp.mkdir(h.videos,{recursive:true});

@@ -1,5 +1,5 @@
-// Dialogs opened from Settings: the clip key, release notes, installing an
-// update, licences and per-game capture settings.
+// Dialogs opened from Settings: the clip key, release notes, licences and
+// per-game capture settings.
 import {html} from '../lib/html.js';
 import {useEffect,useState} from '../vendor/hooks.module.js';
 import {Button} from './common.js';
@@ -9,7 +9,6 @@ import {t} from '../lib/i18n.js';
 import {useStore,setState} from '../lib/store.js';
 import {call} from '../lib/bridge.js';
 import {acceleratorFor} from '../lib/settings.js';
-import {duration} from '../lib/format.js';
 import {saveSettings,installUpdate,showError} from '../lib/actions.js';
 
 // Press the new key. onSave lets the welcome questions keep the key until
@@ -41,14 +40,6 @@ export function NotesDialog({version,notes,onClose}){
  return html`<${Dialog} wide title=${t('update.notesTitle',{version})} onClose=${onClose}>
   <div class="notes">${lines.map((line,index)=>/^[-*]\s+/.test(line)?html`<p class="bullet" key=${index}>${line.replace(/^[-*]\s+/,'')}</p>`:line==='---'?html`<hr key=${index}/>`:html`<p key=${index}>${line}</p>`)}</div>
   <div class="buttons"><${Button} kind="pri" onClick=${onClose}>${t('common.close')}<//></div>
- <//>`;
-}
-
-export function InstallDialog({onClose}){
- const {settings,native}=useStore(state=>({settings:state.settings,native:state.native}));
- const keep=settings.saveBeforeUpdate!==false&&native.running,held=Math.min(Number(settings.duration)||120,Number(native.buffered)||0);
- return html`<${Dialog} title=${t('update.installTitle')} body=${keep?t('update.installKeep',{time:duration(held)}):native.running?t('update.installLose'):t('update.installBody')} onClose=${onClose}>
-  <div class="buttons"><${Button} kind="ghost" strong onClick=${onClose}>${t('common.cancel')}<//><${Button} kind="pri" onClick=${installUpdate}>${t('update.restart')}<//></div>
  <//>`;
 }
 

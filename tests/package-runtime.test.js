@@ -32,9 +32,3 @@ test('a missing module or engine file stops packaging',async t=>{
  const f=await fixture(t),engine=path.join(f.dir,'resources/app/engine/obs');await fs.rm(path.join(engine,'core/obs-nvenc'),{recursive:true});await fs.rm(path.join(engine,'data/obs-studio/license/gplv2.txt'));
  const text=(await verifyPackage(f.dir)).problems.join('\n');assert(text.includes('Missing OBS component: core/obs-nvenc'));assert(text.includes('gplv2.txt'));
 });
-test('setup clears retired engine files only from an existing Ember, before copying',async()=>{
- const script=await fs.readFile(path.join(root,'tools/installer/ember.nsi'),'utf8');
- const guard=script.indexOf('${If} ${FileExists} "$INSTDIR\\Ember.exe"'),copy=script.indexOf('File /r "${RUNTIME}');assert(guard>0&&copy>guard);
- assert.deepEqual(script.match(/RMDir \/r .+/g).map(line=>line.trim()),['RMDir /r "$INSTDIR\\resources\\app\\engine\\obs\\core"','RMDir /r "$INSTDIR\\resources\\app\\engine\\obs\\data"']);
- for(const match of script.matchAll(/RMDir \/r/g))assert(match.index>guard&&match.index<copy);
-});

@@ -40,11 +40,6 @@ jobs:
         run: |
           ./tools/native-capture/build.ps1
           ./tools/build-updater.ps1
-      - name: Prepare Installer Compiler
-        shell: pwsh
-        run: |
-          $compiler=./tools/installer/bootstrap.ps1
-          "NSIS_PATH=$compiler" >> $env:GITHUB_ENV
       - name: Verify Source And Interfaces
         shell: pwsh
         run: |

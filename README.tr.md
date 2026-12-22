@@ -88,7 +88,7 @@ npm test                    # birim ve davranış testleri
 ```
 
 - Yerel motor: [tools/native-capture/README.md](tools/native-capture/README.md) (Visual Studio C++ Build Tools ve Windows SDK gerekir).
-- Kurulum dosyası: `tools/build-installer.ps1` NSIS kurulumunu oluşturur.
+- Kurulum dosyası: `tools/build-installer.ps1` kurulumu oluşturur (`tools/installer`, Windows’un kendi LZMS sıkıştırmasıyla C#).
 - Kayıt hattı, kurtarma ve güncellemeler hakkında ayrıntılar: [docs/technical-notes.tr.md](docs/technical-notes.tr.md).
 
 ## Gizlilik

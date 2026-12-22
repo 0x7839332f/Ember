@@ -39,7 +39,7 @@ export function Menu({x,y,items,onClose,label,width=236,layer=''}){
  </div>`;
 }
 
-export function Dialog({title,body,children,onClose,label,wide=false}){
+export function Dialog({title,body,children,onClose,label,wide=false,head,class:extra=''}){
  const box=useRef();
  useLayoutEffect(()=>{const previous=document.activeElement;(box.current.querySelector('input')||box.current.querySelector('.btn.pri')||box.current.querySelector('button'))?.focus();return()=>restoreFocus(previous);},[]);
  const keys=event=>{
@@ -47,7 +47,7 @@ export function Dialog({title,body,children,onClose,label,wide=false}){
   if(event.key==='Tab'){const all=[...box.current.querySelectorAll('button:not(:disabled),input:not(:disabled),[tabindex="0"]')],first=all[0],last=all.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}
  };
  return html`<div class="scrim" onMouseDown=${event=>{if(event.target===event.currentTarget)onClose();}}>
-  <div class=${'dialog'+(wide?' wide':'')} role="dialog" aria-modal="true" aria-label=${label||title} ref=${box} onKeyDown=${keys}><h2>${title}</h2>${body&&html`<p>${body}</p>`}${children}</div>
+  <div class=${'dialog'+(wide?' wide':'')+(extra?' '+extra:'')} role="dialog" aria-modal="true" aria-label=${label||title} ref=${box} onKeyDown=${keys}>${head||html`<h2>${title}</h2>`}${body&&html`<p>${body}</p>`}${children}</div>
  </div>`;
 }
 

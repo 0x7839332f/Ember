@@ -349,3 +349,25 @@ input.number:focus-visible{outline:2px solid var(--ember)}
 .welcome-foot{display:flex;align-items:center;gap:16px;padding:0 56px 34px}
 .welcome-foot span{flex:1;font-size:13px;color:var(--mut)}
 .btn.xl{height:42px;padding:0 26px}
+
+/* ---- Update window ------------------------------------------------------------ */
+.dialog.update{width:520px;padding:24px 24px 22px;background:var(--bg)}
+.upd-head{display:flex;align-items:center;gap:16px;margin-bottom:20px;position:relative;padding-right:28px}
+.upd-head .app-tile{width:52px;height:52px;background:var(--up)}
+.upd-head h2{font-size:19px;font-weight:700;margin:0 0 4px}
+.upd-sub{color:var(--mut);font-size:var(--fs-small)}
+.upd-close{position:absolute;top:-10px;right:-10px}
+.upd-notes{margin:0 0 20px;padding-left:20px;display:flex;flex-direction:column;gap:9px}
+.upd-notes li{font-size:var(--fs);line-height:1.4}
+.upd-progress{margin:4px 0 18px}
+.upd-meter{display:flex;justify-content:space-between;margin-top:10px;color:var(--mut);font-size:var(--fs-small);font-variant-numeric:tabular-nums}
+.dialog .upd-note{color:var(--mut);font-size:var(--fs-small);margin:0 0 20px}
+.buttons .upd-note{margin:0;align-self:center}
+.dialog .upd-error{color:var(--danger);font-size:var(--fs-small);margin:0 0 16px}
+.upd-keep{display:flex;gap:12px;align-items:flex-start;padding-top:16px;margin-bottom:24px;border-top:1px solid var(--line);cursor:pointer}
+.upd-keep-title{display:block;font-size:var(--fs)}
+.upd-keep-hint{display:block;color:var(--mut);font-size:var(--fs-small);margin-top:3px}
+.tick-box{appearance:none;position:static;opacity:1;flex:none;width:20px;height:20px;margin:0;border-radius:5px;background:var(--up);box-shadow:inset 0 0 0 1.5px var(--off);cursor:pointer;display:grid;place-content:center}
+.tick-box:checked{background:var(--ember);box-shadow:none}
+.tick-box:checked::after{content:'';width:10px;height:5px;border:2px solid var(--ink);border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
+.tick-box:focus-visible{outline:2px solid var(--ember);outline-offset:2px}

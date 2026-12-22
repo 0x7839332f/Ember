@@ -75,3 +75,14 @@ test('public asset streams cannot bypass signed size and hash checks',async t=>{
   assert.equal((await f.updates.check()).status,'available');assert.equal((await f.updates.download()).status,'error');assert.equal((await fs.readdir(path.join(f.dir,'updates'))).length,0);
  }
 });
+test('a download can be stopped part way: the partial file goes and the update is offered again',async t=>{
+ const f=await fixture(t);const first=await f.updates.check();assert.equal(first.size,f.payload.content.length,'the signed size is shown before downloading');
+ let release;const stream=f.transport.stream;f.transport.stream=async()=>Readable.from((async function*(){yield f.payload.content.subarray(0,4);await new Promise(r=>release=r);yield f.payload.content.subarray(4);})());
+ const downloading=f.updates.download();for(let i=0;i<50&&f.updates.state().progress===0;i++)await new Promise(r=>setTimeout(r,10));
+ assert.equal(f.updates.state().status,'downloading');assert(f.updates.state().progress>0);
+ f.updates.cancelDownload();release();const stopped=await downloading;
+ assert.equal(stopped.status,'available');assert.equal(stopped.progress,0);assert.equal(stopped.error,'');
+ assert.deepEqual((await fs.readdir(path.join(f.dir,'updates'))).filter(n=>n.endsWith('.part')||n.endsWith('.zip')),[]);
+ f.transport.stream=stream;assert.equal((await f.updates.download()).status,'ready');
+ assert.equal(f.updates.cancelDownload().status,'ready','stopping when nothing downloads changes nothing');
+});

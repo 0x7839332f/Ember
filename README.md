@@ -88,7 +88,7 @@ npm test                    # unit and behaviour tests
 ```
 
 - Native engine: see [tools/native-capture/README.md](tools/native-capture/README.md) (Visual Studio C++ Build Tools and the Windows SDK are required).
-- Installer: `tools/build-installer.ps1` builds the NSIS setup.
+- Installer: `tools/build-installer.ps1` builds the setup (`tools/installer`, C# with Windows’ built-in LZMS compression).
 - More detail on the capture pipeline, recovery and updates (in Turkish): [docs/technical-notes.tr.md](docs/technical-notes.tr.md).
 
 ## Privacy

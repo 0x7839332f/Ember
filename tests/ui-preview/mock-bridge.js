@@ -2,7 +2,8 @@
 // plain browser. Query: ?clips=N (generated clips), ?empty, ?stopped, ?lang=en,
 // ?select=3 (pre-select), ?menu (open the menu on the second clip),
 // ?settings=recording|audio|general|advanced, ?welcome (first start),
-// ?notices (the six notices), ?bad=stalled|suspended, ?lowdisk, ?update=status.
+// ?notices (the six notices), ?bad=stalled|suspended, ?lowdisk, ?update=status,
+// ?updatewin (opens the update window in that status).
 (function(){
 'use strict';
 const query=new URLSearchParams(location.search);
@@ -46,7 +47,7 @@ const settings={language:query.get('lang')==='en'?'en':'tr',mode:'auto',duration
 const LIVE=new Set(['language','launch','launchMinimized','autoBuffer','sound','notificationVolume','notificationSound','hotkey','audioEnabled','showCaptureHealth','saveBeforeUpdate','clipOverlay','cleanupAge','autoDownload','welcomeDone']);
 const APPS=[{track:'app:1',id:'1',name:'Team Fortress 2',exe:'hl2.exe'},{track:'app:2',id:'2',name:'Discord',exe:'Discord.exe'}];
 let levels=[{key:'hl2',enabled:true,gain:.86},{key:'discord',enabled:true,gain:.42},{key:'@microphone',enabled:true,gain:.7},{key:'chrome',enabled:false,gain:0}];
-let update={status:query.get('update')||'ready',currentVersion:'1.0.0',latestVersion:'1.1.0',progress:query.get('update')==='downloading'?.44:1,checkedAt:new Date().toISOString(),notes:'- Kesilen klipler doğrudan Discord’a yapıştırılabiliyor.\n- Silinen klip tek tuşla geri geliyor.\n- Çok klip varken kütüphane daha hızlı açılıyor.',error:''};
+let update={status:query.get('update')||'ready',currentVersion:'1.0.0',latestVersion:'1.1.0',size:450*1024*1024,progress:query.get('update')==='downloading'?.44:1,checkedAt:new Date().toISOString(),notes:'- Kesilen klipler doğrudan Discord’a yapıştırılabiliyor.\n- Silinen klip tek tuşla geri geliyor.\n- Çok klip varken kütüphane daha hızlı açılıyor.',error:''};
 let profiles=[{id:'p1',name:'Team Fortress 2',captureMethod:'game'},{id:'p2',name:'Quake Live',captureMethod:'window'}];
 const health=query.get('bad')||'healthy';
 const listeners=new Set();
@@ -70,7 +71,7 @@ const handlers={
  'audio-defaults':payload=>{if(payload)levels=levels.map(row=>row.key===payload.key?{...row,...('gain'in payload?{gain:payload.gain}:{}),...('enabled'in payload?{enabled:payload.enabled}:{})}:row);return levels;},
  licenses:()=>({license:'GPL-3.0-or-later',notices:'# Üçüncü taraf bildirimleri\n\nOBS Studio — GPL-2.0-or-later\nFFmpeg — LGPL/GPL\nPreact — MIT\nhtm — Apache-2.0\nHanken Grotesk — SIL Open Font License 1.1\nLucide — ISC'}),
  'update-state':()=>update,'update-check':async()=>{await wait(300);update={...update,status:'current',checkedAt:new Date().toISOString()};return update;},
- 'update-download':()=>{update={...update,status:'downloading',progress:.44};return update;},'update-install':()=>update,
+ 'update-download':()=>{update={...update,status:'downloading',progress:.44};emit({update});return update;},'update-cancel':()=>{update={...update,status:'available',progress:0};emit({update});return update;},'update-install':()=>update,
  'capture-displays':()=>({displays:[{id:'a',name:'a',primary:true,width:2560,height:1440,x:0,y:0},{id:'b',name:'b',primary:false,width:1920,height:1080,x:2560,y:0}],selection:{}}),
  'game-profiles':()=>({profiles,windows:[{hwnd:7,exe:'cs2.exe',title:'Counter-Strike 2',detectedName:'Counter-Strike 2'}],steamCount:12}),
  'game-profile-save':({id,hwnd,name,captureMethod})=>{if(id)profiles=profiles.map(p=>p.id===id?{...p,captureMethod}:p);else profiles=[...profiles,{id:'p'+(++uid),name,captureMethod}];return handlers['game-profiles']();},
@@ -106,6 +107,7 @@ addEventListener('load',()=>setTimeout(async()=>{
  if(query.has('menu')){const el=card()[1];const rect=el.getBoundingClientRect();el.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:rect.left+rect.width*.95,clientY:rect.top+rect.height*.55}));}
  if(query.has('hover')){card()[1]?.closest('.card').dispatchEvent(new MouseEvent('mouseenter'));}
  if(query.has('settings')){for(let i=0;i<40&&!document.querySelector('.nav .row');i++)await wait(50);document.querySelectorAll('.nav .row')[2]?.click();await wait(50);document.getElementById('set-tab-'+(query.get('settings')||'recording'))?.click();}
+ if(query.has('updatewin')){const want=update.status;emit({update:{...update,status:'available',progress:0,offer:true}});await wait(100);update={...update,status:want};emit({update});}
  if(query.has('notices')){
   // The six notices of the design, one after another.
   emit({message:'Klasöre yazılamadı.',saveFailed:true});

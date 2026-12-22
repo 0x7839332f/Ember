@@ -13,8 +13,7 @@ test('journal events are bounded, path-free and ordered after samples',async t=>
  assert.match(rows[1].message,/^Cannot open <path> now/);assert(rows[1].message.length<=300);assert.equal(rows[1].ok,false);assert.equal(rows[1].count,2);assert.equal(rows[1].nested,undefined);
 });
 
-test('logo renders every variant as crisp vector markup, spark by default',()=>{
- assert.equal(logo.variant,'spark');
- for(const v of logo.variants){const icon=logo.icon(256,v),mark=logo.mark(24,v);assert.match(icon,/^<svg[^>]+width="256"/);assert.match(mark,/viewBox="8 5 50 50"/);}
- const a=logo.icon(32),b=logo.icon(32);assert.notEqual(a.match(/id="([^"]+)"/)[1],b.match(/id="([^"]+)"/)[1],'gradient ids never collide on one page');
+test('logo draws the ember mark as vector markup at every size',()=>{
+ for(const size of [16,24,32,256]){const icon=logo.icon(size);assert.match(icon,new RegExp('^<svg[^>]+width="'+size+'"'));assert.match(icon,/#F25C2E/);assert.match(icon,/#232523/);assert.doesNotMatch(icon,/ id=/,'no ids that could collide on one page');}
+ assert.match(logo.mark(24),/viewBox="6 6 52 52"/);assert.match(logo.mark(24,{ash:'#111'}),/fill="#111"/);
 });

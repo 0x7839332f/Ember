@@ -1,0 +1,7 @@
+/* The small card shown while the main window is still loading. */
+html,body{margin:0;height:100%;background:#1b1c1b;overflow:hidden;user-select:none;-webkit-app-region:drag;cursor:default}
+.splash{box-sizing:border-box;height:100%;padding:32px 32px 28px;display:flex;flex-direction:column;font-family:var(--font);color:var(--text)}
+.brand{display:flex;align-items:center;gap:16px;font-size:26px;font-weight:700;letter-spacing:-.01em}
+.brand svg{flex:none}
+.ticks{display:block;margin-top:auto}
+.foot{display:flex;justify-content:space-between;margin-top:14px;font-size:var(--fs-small);color:var(--mut);font-variant-numeric:tabular-nums}

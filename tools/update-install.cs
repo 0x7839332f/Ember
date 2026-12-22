@@ -110,125 +110,42 @@ class UpdateInstaller {
    if(!journal.Validated){try{Validate(job,jobFile);journal.Validated=true;}catch{}}TryReopenOld(job,journal);journal.Finish("rejected",error.Message);return 1;
   }finally{if(launched!=null)launched.Dispose();Current=null;}
  }
- sealed class ProgressMeter:Control {
-  readonly Stopwatch animation=Stopwatch.StartNew();
-  readonly System.Windows.Forms.Timer timer;
-  double? progress;
-  public ProgressMeter(){
-   DoubleBuffered=true;
-   SetStyle(ControlStyles.SupportsTransparentBackColor,true);
-   timer=new System.Windows.Forms.Timer{Interval=30};
-   timer.Tick+=delegate{Invalidate();};
-   VisibleChanged+=delegate{timer.Enabled=Visible&&!progress.HasValue;};
-  }
-  public void SetProgress(double? value){
-   progress=value;
-   timer.Enabled=Visible&&!value.HasValue;
-   Invalidate();
-  }
-  protected override void OnPaint(PaintEventArgs e){
-   base.OnPaint(e);
-   e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
-   float radius=Height/2f,y=radius;
-   using(var track=new Pen(Color.FromArgb(52,45,56),Height-1)){
-    track.StartCap=track.EndCap=LineCap.Round;
-    e.Graphics.DrawLine(track,radius,y,Width-radius,y);
-   }
-   float length=Width-2*radius;
-   float start=0,end;
-   if(progress.HasValue){
-    end=length*(float)Math.Max(0,Math.Min(1,progress.Value));
-   }else{
-    float segment=length*.25f;
-    float sweep=(float)(.5-.5*Math.Cos(2*Math.PI*animation.Elapsed.TotalSeconds/1.8));
-    start=(length-segment)*sweep;
-    end=start+segment;
-   }
-   if(end>start)using(var brush=new LinearGradientBrush(new RectangleF(0,0,Math.Max(1,Width),Height),Color.FromArgb(255,201,74),Color.FromArgb(255,107,44),LinearGradientMode.Horizontal))using(var fill=new Pen(brush,Height-1)){
-    fill.StartCap=fill.EndCap=LineCap.Round;
-    e.Graphics.DrawLine(fill,radius+start,y,radius+end,y);
-   }
-  }
-  protected override void Dispose(bool disposing){if(disposing)timer.Dispose();base.Dispose(disposing);}
- }
- sealed class ProgressWindow:Form {
+ // The window shown while the helper installs an update: the same frame as
+ // Setup. It only reports; what happens is decided by Install above.
+ sealed class ProgressWindow:Frame {
   [DllImport("user32.dll")]static extern bool ShowWindow(IntPtr window,int command);
-  [DllImport("user32.dll")]static extern bool ReleaseCapture();
-  [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr window,int attribute,ref int value,int size);
-  protected override CreateParams CreateParams{get{var p=base.CreateParams;p.ClassStyle|=0x20000;return p;}}
-  protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);try{int round=2;DwmSetWindowAttribute(Handle,33,ref round,4);int dark=1;DwmSetWindowAttribute(Handle,20,ref dark,4);}catch{}}
-  [DllImport("user32.dll")]static extern IntPtr SendMessage(IntPtr window,int message,IntPtr wParam,IntPtr lParam);
-  const int WmNcLeftButtonDown=0xA1;
-  const int HitCaption=2;
-  static readonly Color Background=Color.FromArgb(25,23,29);
-  static readonly Color Foreground=Color.FromArgb(250,237,230);
-  static readonly Color Muted=Color.FromArgb(191,175,188);
-  readonly bool english; readonly Label heading,phase,percent,versionLabel; readonly TextBox details; readonly ProgressMeter meter; readonly Button close,open; bool terminal; Action reopen; System.Windows.Forms.Timer finishedTimer;
-  readonly Bitmap logo;
+  readonly bool english; readonly Label heading,phase,amount,percent; readonly TextBox details; readonly TickBar meter; readonly FlatButton close,open; bool terminal; Action reopen; System.Windows.Forms.Timer finishedTimer;
   string TextFor(string tr,string en){return english?en:tr;}
-  public ProgressWindow(Job job){
+  public ProgressWindow(Job job):base(""){
    english=job!=null&&job.language!=null&&job.language.StartsWith("en",StringComparison.OrdinalIgnoreCase);
    var version=job==null?"":job.version;
-   Text=TextFor("Ember Güncellemesi","Ember Update")+(String.IsNullOrWhiteSpace(version)?"":" · "+version);
-   FormBorderStyle=FormBorderStyle.None;
-   AutoScaleDimensions=new SizeF(96,96);
-   AutoScaleMode=AutoScaleMode.Dpi;
-   ClientSize=new Size(320,320);
-   DoubleBuffered=true;
-   Opacity=0;
-   BackColor=Background;
-   ForeColor=Foreground;
-   Font=new Font("Segoe UI",9);
-   StartPosition=FormStartPosition.CenterScreen;
-   try{Icon=Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);}catch{}
-   using(var asset=Assembly.GetExecutingAssembly().GetManifestResourceStream("Ember.Logo.png"))
-   // Downscale once with high-quality filtering to the on-screen size (DPI aware); never upscale.
-   using(var image=Image.FromStream(asset)){float dpi;using(var g=CreateGraphics())dpi=g.DpiX;int px=Math.Max(16,Math.Min(image.Width,(int)Math.Round(84*dpi/96f)));logo=new Bitmap(px,px);using(var g=Graphics.FromImage(logo)){g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.PixelOffsetMode=PixelOffsetMode.HighQuality;g.CompositingQuality=CompositingQuality.HighQuality;g.SmoothingMode=SmoothingMode.HighQuality;g.Clear(Color.Transparent);g.DrawImage(image,new Rectangle(0,0,px,px));}}
-   var brand=new PictureBox{Image=logo,SizeMode=PictureBoxSizeMode.Zoom,Location=new Point(118,40),Size=new Size(84,84),AccessibleName="Ember",BackColor=Color.Transparent};
-   heading=MakeLabel(TextFor("Ember güncelleniyor","Updating Ember"),140,34,new Font("Segoe UI Semibold",16),Foreground);
-   phase=MakeLabel(TextFor("Güncelleme hazırlanıyor…","Preparing the update…"),176,24,Font,Muted);
-   meter=new ProgressMeter{Location=new Point(56,222),Size=new Size(208,6),BackColor=Color.Transparent};
-   percent=MakeLabel("",236,22,Font,Foreground);
-   versionLabel=MakeLabel(String.IsNullOrWhiteSpace(version)?"":"v"+version,286,20,new Font("Segoe UI",8),Color.FromArgb(140,128,138));
-   details=new TextBox{Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,ScrollBars=ScrollBars.None,WordWrap=true,BackColor=Color.FromArgb(24,21,27),Location=new Point(24,211),Size=new Size(272,60),ForeColor=Muted,Visible=false,TabIndex=2,TextAlign=HorizontalAlignment.Center};
-   close=MakeButton(TextFor("Kapat","Close"),168);close.Click+=delegate{Close();};
-   open=MakeButton(TextFor("Ember’ı Aç","Open Ember"),32);open.BackColor=Color.FromArgb(255,160,54);open.ForeColor=Color.FromArgb(36,24,0);open.FlatAppearance.BorderColor=Color.FromArgb(255,180,80);open.FlatAppearance.MouseOverBackColor=Color.FromArgb(255,182,82);open.Font=new Font("Segoe UI Semibold",9);
-   close.TabIndex=0;
-   open.TabIndex=1;
+   Caption=TextFor("Ember güncellemesi","Ember update")+(String.IsNullOrWhiteSpace(version)?"":" · "+version);Text=Caption;
+   Opacity=0;CloseButton.Visible=false;
+   heading=Line(TextFor("Ember güncelleniyor","Updating Ember"),40,108,540,34,20,true,Look.Text);
+   phase=Line(TextFor("Güncelleme hazırlanıyor…","Preparing the update…"),40,146,540,24,13.5f,false,Look.Mut);
+   meter=new TickBar{Location=new Point(40,206),Size=new Size(540,32)};
+   amount=Line("",40,252,400,20,13,false,Look.Mut);
+   percent=Line("",480,252,100,20,13,false,Look.Mut);percent.TextAlign=ContentAlignment.TopRight;
+   details=new TextBox{Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,ScrollBars=ScrollBars.None,WordWrap=true,BackColor=Look.Bg,ForeColor=Look.Mut,Font=Look.Font(13,false),Location=new Point(40,184),Size=new Size(540,156),Visible=false,TabIndex=2};
+   close=new FlatButton(TextFor("Kapat","Close"),false){Visible=false,Enabled=false,TabIndex=0};close.Click+=delegate{Close();};
+   open=new FlatButton(TextFor("Ember’ı aç","Open Ember"),true){Visible=false,Enabled=false,TabIndex=1};
    open.Click+=delegate{if(reopen!=null){Action action=reopen;reopen=null;open.Enabled=false;action();}};
-   Controls.AddRange(new Control[]{brand,heading,phase,meter,percent,versionLabel,details,close,open});
-   foreach(var control in new Control[]{this,brand,heading,phase,versionLabel})control.MouseDown+=Drag;
+   open.Location=new Point(580-open.Width,358);close.Location=new Point(580-close.Width,358);
+   Controls.AddRange(new Control[]{heading,phase,meter,amount,percent,details,close,open});
+   foreach(Control control in new Control[]{heading,phase,meter,amount,percent,details,close,open})control.Scale(new SizeF(S,S));
    // A legacy launcher uses SW_HIDE. Its startup flag consumes the first ShowWindow;
    // queue a second native show after WinForms creates the window so progress is visible.
    Shown+=delegate{BeginInvoke(new Action(delegate{if(!IsDisposed){ShowWindow(Handle,5);Activate();}}));var fade=new System.Windows.Forms.Timer{Interval=15};var started=Stopwatch.StartNew();fade.Tick+=delegate{double t=Math.Min(1,started.Elapsed.TotalMilliseconds/220);if(!IsDisposed)Opacity=1-Math.Pow(1-t,3);if(t>=1||IsDisposed){fade.Stop();fade.Dispose();}};fade.Start();};
    FormClosing+=delegate(object sender,FormClosingEventArgs e){if(!terminal)e.Cancel=true;};
   }
-  Label MakeLabel(string text,int y,int height,Font font,Color color){
-   return new Label{Text=text,Location=new Point(18,y),Size=new Size(284,height),TextAlign=ContentAlignment.MiddleCenter,Font=font,ForeColor=color,BackColor=Color.Transparent};
-  }
-  Button MakeButton(string text,int x){
-   var b=new Button{Text=text,Location=new Point(x,278),Size=new Size(120,30),FlatStyle=FlatStyle.Flat,BackColor=Color.FromArgb(44,38,49),ForeColor=Foreground,Enabled=false,Visible=false,Cursor=Cursors.Hand};b.FlatAppearance.BorderColor=Color.FromArgb(70,61,76);b.FlatAppearance.MouseOverBackColor=Color.FromArgb(58,50,64);return b;
-  }
-  void Drag(object sender,MouseEventArgs e){
-   if(e.Button!=MouseButtons.Left)return;
-   ReleaseCapture();
-   SendMessage(Handle,WmNcLeftButtonDown,new IntPtr(HitCaption),IntPtr.Zero);
-  }
-  protected override void OnPaintBackground(PaintEventArgs e){using(var brush=new LinearGradientBrush(ClientRectangle,Color.FromArgb(35,30,41),Color.FromArgb(20,17,23),LinearGradientMode.Vertical))e.Graphics.FillRectangle(brush,ClientRectangle);}
-  protected override void OnPaint(PaintEventArgs e){
-   base.OnPaint(e);
-   var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
-   using(var glow=new GraphicsPath()){float cx=ClientSize.Width/2f,cy=82*ClientSize.Height/320f,r=96*ClientSize.Width/320f;glow.AddEllipse(cx-r,cy-r,2*r,2*r);using(var brush=new PathGradientBrush(glow){CenterColor=Color.FromArgb(46,255,150,50),SurroundColors=new[]{Color.FromArgb(0,255,150,50)}})g.FillPath(brush,glow);}
-   using(var border=new Pen(Color.FromArgb(58,51,63)))g.DrawRectangle(border,0,0,ClientSize.Width-1,ClientSize.Height-1);
-  }
   public void Publish(State state,bool done,Action action){
    if(IsDisposed)return;
    if(InvokeRequired){try{BeginInvoke(new Action(delegate{Publish(state,done,action);}));}catch(InvalidOperationException){}return;}
-   bool firstResult=done&&!terminal;
    terminal=done;
    reopen=action;
-   meter.SetProgress(state.progress);
-   percent.Text=state.progress.HasValue?Math.Round(state.progress.Value*100)+"%"+(state.doneBytes.HasValue&&state.totalBytes.HasValue?"  ·  "+FormatBytes(state.doneBytes.Value)+" / "+FormatBytes(state.totalBytes.Value):""):"";
+   meter.Value=state.progress;
+   percent.Text=state.progress.HasValue?"%"+Math.Round(state.progress.Value*100):"";
+   amount.Text=state.doneBytes.HasValue&&state.totalBytes.HasValue?FormatBytes(state.doneBytes.Value)+" / "+FormatBytes(state.totalBytes.Value):"";
    switch(state.phase){
     case "validating":phase.Text=TextFor("Güncelleme denetleniyor…","Checking the update…");break;
     case "verifying":phase.Text=TextFor("Paket doğrulanıyor…","Verifying the package…");break;
@@ -245,7 +162,7 @@ class UpdateInstaller {
     bool reportWarning=!String.IsNullOrEmpty(state.error);
     heading.Text=TextFor("Ember güncellendi","Ember updated");
     if(!bufferWarning&&!reportWarning){
-     phase.Text=TextFor("Ember hazır.","Ember is ready.");
+     phase.Text=TextFor("Ember hazır.","Ember is ready.");meter.Value=1;percent.Text="%100";
      finishedTimer=new System.Windows.Forms.Timer{Interval=1200};
      finishedTimer.Tick+=delegate{finishedTimer.Stop();Close();};
      finishedTimer.Start();
@@ -258,21 +175,17 @@ class UpdateInstaller {
     phase.Text=state.status=="rolled-back"?TextFor("Önceki sürüm geri yüklendi.","The previous version was restored."):state.status=="recovery-required"?TextFor("Kurtarma gerekiyor. Yedek korundu.","Recovery is required. The backup was retained."):TextFor("Mevcut sürüm korundu.","The existing version was kept.");
     details.Text=(state.error??"")+Environment.NewLine+Environment.NewLine+(state.logPath==null?"":TextFor("Günlük: ","Log: ")+state.logPath);
    }
-   meter.Visible=percent.Visible=versionLabel.Visible=false;
+   meter.Visible=percent.Visible=amount.Visible=false;
+   CloseButton.Visible=true;
    close.Enabled=close.Visible=true;
    open.Enabled=open.Visible=action!=null;
-   close.Left=action==null?(ClientSize.Width-close.Width)/2:ClientSize.Width-open.Left-close.Width;
+   if(action!=null)close.Left=open.Left-(int)(8*S)-close.Width;
    CancelButton=close;
-   // Make room for diagnostics at the current DPI while leaving the actions fixed.
-   int inset=heading.Height/2;
-   // The taller window leaves room below the logo; keep the heading clear of it.
-   details.Top=phase.Bottom;
-   details.Height=close.Top-details.Top-inset/2;
    details.Visible=true;
    details.ScrollBars=TextRenderer.MeasureText(details.Text,details.Font,new Size(details.Width-4,Int32.MaxValue),TextFormatFlags.WordBreak|TextFormatFlags.TextBoxControl).Height>details.Height?ScrollBars.Vertical:ScrollBars.None;
   }
   static string FormatBytes(long bytes){return (bytes/1048576d).ToString("0.0")+" MB";}
-  protected override void Dispose(bool disposing){if(disposing){if(finishedTimer!=null)finishedTimer.Dispose();if(logo!=null)logo.Dispose();}base.Dispose(disposing);}
+  protected override void Dispose(bool disposing){if(disposing&&finishedTimer!=null)finishedTimer.Dispose();base.Dispose(disposing);}
  }
  [STAThread]static int Main(string[] args){
   // Windows inherits the caller's directory handle. Release it before any tree rename.
@@ -282,7 +195,7 @@ class UpdateInstaller {
   try{if(args.Length!=2||args[0]!="--job")throw new Exception("Expected --job <absolute job path>.");file=Full(args[1]);NoReparse(file);if(new FileInfo(file).Length>65536)throw new Exception("Update job is too large.");job=Json.Deserialize<Job>(File.ReadAllText(file));}
   catch(Exception error){Console.WriteLine(Json.Serialize(new State{status="rejected",phase="failed",error=error.Message,updatedAtUtc=DateTime.UtcNow.ToString("o")}));return 1;}
   if(job!=null&&!job.showProgress)return Install(job,file,null);
-  Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);int result=1;
+  Look.Start();int result=1;
   using(var window=new ProgressWindow(job)){window.Shown+=delegate{Thread worker=new Thread(delegate(){result=Install(job,file,window);});worker.IsBackground=true;worker.Start();};Application.Run(window);}return result;
  }
 }

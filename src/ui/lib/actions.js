@@ -7,6 +7,7 @@ import {chime} from './sound.js';
 import {diskLow,oldClips,clipBytes} from './settings.js';
 import {totals} from './library.js';
 import {size as sizeText} from './format.js';
+import {shouldOffer} from './update.js';
 
 // Main-process messages arrive in Turkish; the old catalogue translates them.
 export const nativeText=message=>globalThis.KlipI18n?.translate?.(message,currentLanguage())??message;
@@ -47,6 +48,8 @@ function receive(message){
  if(message.saveFailed){saveFailed(message.message);return;}
  if(message.message&&!QUIET.has(message.message))toast({tone:message.warnings?.length?'warn':'info',title:nativeText(message.message),timeout:7000});
  watch(native);
+ // A new version found at start-up is offered once, unless something else is open.
+ if(message.update&&shouldOffer(message.update,state.overlay||state.settings.welcomeDone===false))setState({overlay:{type:'update'}});
 }
 
 export async function start(){
