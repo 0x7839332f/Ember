@@ -93,6 +93,7 @@ const handlers={
  'editor-timeline':({id})=>{const item=clips.find(c=>c.id===id);return{id,seconds:90,frames:Array.from({length:12},(_,i)=>({time:i*7.5,url:item.thumbnail}))};},
  'editor-audio-waveform':({bins})=>({peaks:Array.from({length:bins},(_,i)=>Math.abs(Math.sin(i*.31)*Math.sin(i*.07)*.7+Math.sin(i*1.7)*.3))}),
  'export-plan':({start,end})=>({range:{start,end,duration:end-start},token:'t'}),
+ import:async()=>{await wait(200);const made={...clip('tf',1,'Dışarıdan video',Date.now()-4e6,48),game:'İçe aktarılanlar'};clips=[made,...clips];return made;},
  trim:async({id,start,end,targetMB,name})=>{await wait(900);const from=clips.find(c=>c.id===id),made={...from,id:'mock-'+(++uid),name,file:'C:\\Klipler\\'+from.game+'\\'+name+'.mp4',mtime:Date.now(),seconds:end-start,size:targetMB?targetMB*0.96e6:from.size*(end-start)/from.seconds};clips=[made,...clips];return{file:made.file,clips,range:{start,end}};},
  'clip-copy':()=>({copied:true})
 };

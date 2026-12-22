@@ -101,7 +101,8 @@ function fakeElectron(h){
   whenReady:()=>({then(fn){h.ready=Promise.resolve().then(fn);return h.ready;}}),
   relaunch(options){h.relaunched.push(options);},
   quit(){h.quitCalls++;let prevented=false;const event={preventDefault(){prevented=true;}};for(const fn of listeners.get('before-quit')||[])fn(event);if(prevented)return;for(const fn of listeners.get('will-quit')||[])fn({preventDefault(){}});h.exited=true;h.onExit?.();},
-  emit(name,...args){for(const fn of listeners.get(name)||[])fn(...args);}
+  emit(name,...args){for(const fn of listeners.get(name)||[])fn(...args);},
+  listenerCount:name=>(listeners.get(name)||[]).length,
  };
  class BrowserWindow extends EventEmitter{
   constructor(options){
@@ -110,9 +111,11 @@ function fakeElectron(h){
    if(!h.window)h.window=this;else h.overlays.push(this);
    const contents=new EventEmitter();contents.mainFrame={};contents.send=(channel,data)=>{h.sent.push({channel,data,at:Date.now()});};contents.isDestroyed=()=>this.destroyed;contents.setWindowOpenHandler=fn=>{this.openHandler=fn;};contents.executeJavaScript=async()=>true;this.webContents=contents;
   }
-  async loadFile(file,options){this.loaded=file;this.loadOptions=options;if(this===h.window&&h.loadDelay)await new Promise(resolve=>setTimeout(resolve,h.loadDelay));}
+  async loadFile(file,options){this.loaded=file;this.loadOptions=options;if(/index\.html$/.test(file))h.current=this;if(this===h.window&&h.loadDelay)await new Promise(resolve=>setTimeout(resolve,h.loadDelay));}
   setIgnoreMouseEvents(value){this.ignoresMouse=value;}setContentProtection(value){this.contentProtected=value;}setAlwaysOnTop(value,level){this.onTop=[value,level];}
-  showInactive(){this.visible=true;this.shownInactive=true;}destroy(){this.destroyed=true;this.visible=false;}
+  showInactive(){this.visible=true;this.shownInactive=true;}
+  // Like Electron: when the last window goes and nobody listens for that, the app quits.
+  destroy(){this.destroyed=true;this.visible=false;if(h.windows.every(win=>win.destroyed)){if(h.electron.app.listenerCount('window-all-closed'))h.electron.app.emit('window-all-closed');else h.electron.app.quit();}}
   isDestroyed(){return this.destroyed;}isVisible(){return this.visible;}isMinimized(){return this.minimized;}isFocused(){return this.focused;}isMaximized(){return this.maximized;}
   show(){this.visible=true;this.emit('show');}hide(){this.visible=false;this.focused=false;this.emit('hide');}focus(){this.focused=true;this.emit('focus');}
   minimize(){this.minimized=true;this.emit('minimize');}restore(){this.minimized=false;this.emit('restore');}maximize(){this.maximized=true;}unmaximize(){this.maximized=false;}
@@ -151,7 +154,7 @@ async function bootMain(t,{settings={},autoBuffer=false,version='0.8.22',package
  const savedArgv=process.argv,savedEnv=process.env.EMBER_NEW_UI;process.argv=[process.execPath,...argv];if(env.EMBER_NEW_UI)process.env.EMBER_NEW_UI=env.EMBER_NEW_UI;else delete process.env.EMBER_NEW_UI;
  forgetSource();
  try{require(path.join(SRC,'main.js'));await h.ready;}finally{process.argv=savedArgv;if(savedEnv===undefined)delete process.env.EMBER_NEW_UI;else process.env.EMBER_NEW_UI=savedEnv;}
- h.request=(name,...args)=>{const handler=h.handlers.get('klip:'+name);if(!handler)throw new Error('no command '+name);return handler({sender:h.window.webContents,senderFrame:h.window.webContents.mainFrame},...args);};
+ h.request=(name,...args)=>{const handler=h.handlers.get('klip:'+name);if(!handler)throw new Error('no command '+name);const win=h.current||h.window;return handler({sender:win.webContents,senderFrame:win.webContents.mainFrame},...args);};
  h.call=async(name,...args)=>{const result=await h.request(name,...args);if(result.error)throw new Error(result.error);return result.data;};
  h.settings=()=>JSON.parse(fs.readFileSync(h.settingsFile,'utf8'));
  h.states=()=>h.sent.filter(item=>item.channel==='native-state').map(item=>item.data);

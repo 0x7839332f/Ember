@@ -1,4 +1,4 @@
-const fs=require('node:fs/promises'),sync=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{EventEmitter}=require('node:events'),{spawn}=require('node:child_process'),{Transform}=require('node:stream'),{pipeline}=require('node:stream/promises');
+const fs=require('node:fs/promises'),sync=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{EventEmitter}=require('node:events'),{Transform}=require('node:stream'),{pipeline}=require('node:stream/promises');
 const stable=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 function version(value){if(typeof value!=='string'||!stable.test(value)||value.split('.').some(n=>!Number.isSafeInteger(Number(n))))throw new Error('Yalnızca kararlı sürümler desteklenir.');return value.split('.').map(Number);}
 function compare(a,b){const x=version(a),y=version(b);for(let i=0;i<3;i++)if(x[i]!==y[i])return x[i]<y[i]?-1:1;return 0;}
@@ -6,22 +6,6 @@ function healthAckPath(cacheDir,nonce){if(typeof nonce!=='string'||!/^(?:[a-f0-9
 function inside(file,root){const rel=path.relative(path.resolve(root),path.resolve(file));return rel===''||rel!=='..'&&!rel.startsWith('..'+path.sep)&&!path.isAbsolute(rel);}
 async function digest(file){const hash=crypto.createHash('sha256');let size=0;for await(const chunk of sync.createReadStream(file)){hash.update(chunk);size+=chunk.length;}return{sha256:hash.digest('hex'),size};}
 function safeError(error){const text=String(error?.message||error);return text.replace(/(?:gh[opusr]_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|Bearer\s+\S+)/gi,'[gizlendi]').slice(0,1500);}
-class GhTransport{
- constructor(executable){this.executable=executable;}
- command(args,{timeout=60000}={}){
-  const env={...process.env,GH_HOST:'github.com',GH_PROMPT_DISABLED:'1',GH_NO_UPDATE_NOTIFIER:'1',GH_NO_EXTENSION_UPDATE_NOTIFIER:'1',GH_PAGER:'cat',CLICOLOR:'0'};delete env.GH_DEBUG;
-  const child=spawn(this.executable,args,{windowsHide:true,stdio:['ignore','pipe','pipe'],env});let stderr='';const timer=setTimeout(()=>child.kill(),timeout);timer.unref();
-  child.stderr.on('data',chunk=>stderr=(stderr+chunk).slice(-16000));
-  const completed=new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',code=>{clearTimeout(timer);if(code===0)return resolve();const auth=code===4||/gh auth login|not logged|authentication|HTTP 401|bad credentials/i.test(stderr);const error=new Error(auth?'GitHub oturumu gerekli.':'GitHub isteği tamamlanamadı. '+safeError({message:stderr}));const status=/\bHTTP\s+(\d{3})\b/i.exec(stderr);if(status)error.httpStatus=Number(status[1]);if(auth)error.code='AUTH_REQUIRED';reject(error);});});completed.catch(()=>{});return{child,completed};
- }
- async collect(args,limit){const {child,completed}=this.command(args);let length=0;const chunks=[];try{for await(const chunk of child.stdout){length+=chunk.length;if(length>limit)throw new Error('GitHub yanıtı beklenen boyutu aştı.');chunks.push(chunk);}await completed;return Buffer.concat(chunks);}catch(error){child.kill();await completed.catch(()=>{});throw error;}}
- async json(endpoint){return JSON.parse((await this.collect(['api',endpoint,'--hostname','github.com'],2*1024*1024)).toString('utf8'));}
- bytes(endpoint,limit=65536){return this.collect(['api',endpoint,'--hostname','github.com','-H','Accept: application/octet-stream'],limit);}
- async stream(endpoint){const {child,completed}=this.command(['api',endpoint,'--hostname','github.com','-H','Accept: application/octet-stream'],{timeout:30*60*1000});const source=child.stdout;return(async function*(){try{for await(const chunk of source)yield chunk;await completed;}finally{if(child.exitCode===null)child.kill();await completed.catch(()=>{});}})();}
- async login(onCode){
-  const {child,completed}=this.command(['auth','login','--hostname','github.com','--git-protocol','https','--web','--skip-ssh-key'],{timeout:10*60*1000});let output='';const consume=chunk=>{output=(output+chunk.toString()).slice(-16000);const match=/\b([A-Z0-9]{4}-[A-Z0-9]{4})\b/.exec(output);if(match)onCode({loginCode:match[1],loginUrl:'https://github.com/login/device'});};child.stdout.on('data',consume);child.stderr.on('data',consume);await completed;
- }
-}
 class PublicGitHub{
  constructor({fetch=globalThis.fetch}={}){if(typeof fetch!=='function')throw new Error('GitHub bağlantısı kullanılamıyor.');this.fetch=fetch;}
  async request(endpoint,{accept='application/vnd.github+json',timeout=60000}={}){
@@ -51,7 +35,7 @@ class PublicGitHub{
  async stream(endpoint){return(await this.request(endpoint,{accept:'application/octet-stream',timeout:30*60*1000})).body;}
 }
 class Updates extends EventEmitter{
- constructor(options){super();Object.assign(this,options);version(this.currentVersion);if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(this.repo||''))throw new Error('Geçersiz güncelleme deposu.');this.transport=options.transport||(this.mode==='public'?new PublicGitHub({fetch:options.fetch}):new GhTransport(this.ghPath));this.value={status:'idle',currentVersion:this.currentVersion,latestVersion:'',progress:0,checkedAt:null,notes:'',error:'',offer:false,noPublishedRelease:false,message:'',publicUpdates:this.mode==='public'||this.transport instanceof PublicGitHub};}
+ constructor(options){super();Object.assign(this,options);version(this.currentVersion);if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(this.repo||''))throw new Error('Geçersiz güncelleme deposu.');this.transport=options.transport||new PublicGitHub({fetch:options.fetch});this.value={status:'idle',currentVersion:this.currentVersion,latestVersion:'',progress:0,checkedAt:null,notes:'',error:'',offer:false,noPublishedRelease:false,message:'',publicUpdates:true};}
  state(){return{...this.value};}
  update(values){Object.assign(this.value,values);const state=this.state();this.emit('state',state);return state;}
  failure(error){return this.update({status:error.code==='AUTH_REQUIRED'?'auth-required':'error',error:safeError(error),offer:false});}
@@ -84,7 +68,6 @@ class Updates extends EventEmitter{
   }catch(error){if(part)await fs.unlink(part).catch(()=>{});this.archivePath=null;if(stop.signal.aborted)return this.update({status:'available',progress:0,error:'',offer:false});return this.failure(error);}
   finally{if(this.abortDownload===stop)this.abortDownload=null;}
  }
- login(){if(this.value.status==='installing')return Promise.resolve(this.state());if(this.mode==='public'||this.transport instanceof PublicGitHub)return this.check({source:'manual'});if(this.loggingIn)return this.loggingIn;const work=(async()=>{this.update({status:'auth-required',error:'',loginCode:'',loginUrl:''});try{await this.transport.login(code=>this.update(code));this.update({loginCode:'',loginUrl:''});return await this.check({manual:true,source:'manual'});}catch(error){return this.failure(error);}})().finally(()=>{this.loggingIn=null;});this.loggingIn=work;return work;}
  prepareInstall(options={}){
   if(this.preparing)return this.preparing;
   const previous=this.state();let accept,decline;const shared=new Promise((resolve,reject)=>{accept=resolve;decline=reject;});this.preparing=shared;
@@ -99,4 +82,4 @@ class Updates extends EventEmitter{
   const job={schema:1,appRoot,cacheDir,archivePath:path.resolve(this.archivePath),sha256:manifest.sha256,size:manifest.size,version:manifest.version,parentPid,healthTimeoutMs,waitTimeoutMs,language:language==='en'?'en':'tr',showProgress:showProgress!==false,resumeBuffer:true};await fs.writeFile(jobFile,JSON.stringify(job,null,2),{flag:'wx'});this.update({status:'installing',offer:false});return{helperPath,args:['--job',jobFile],jobFile};
  }
 }
-module.exports={Updates,GhTransport,PublicGitHub,healthAckPath};
+module.exports={Updates,PublicGitHub,healthAckPath};

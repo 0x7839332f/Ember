@@ -5,7 +5,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {bootMain}=require('./helpers/main-harness');
 
-const COMMANDS=['audio','audio-defaults','capture-displays','capture-retry','clip-copy','clip-metadata','delete','editor-audio','editor-audio-preferences','editor-audio-waveform','editor-audio-waveform-cancel','editor-timeline','engine-recovery-retry','engine-recovery-state','explorer','export-plan','folder-info','folder-open','folder-pick','game-catalog-refresh','game-profile-remove','game-profile-save','game-profiles','import','init','library','licenses','microphones','notification-sound-import','overlay-preview','project-editor-select','project-transfer-retry','project-transfer-start','project-transfer-state','recover-replays','recovery-archive','recovery-state','save','save-elsewhere','settings','storage-info','toggle','trash-list','trash-open','trash-preview','trash-restore','trim','update-cancel','update-check','update-download','update-install','update-login','update-state','window'];
+const COMMANDS=['audio','audio-defaults','capture-displays','capture-retry','clip-copy','clip-metadata','delete','editor-audio','editor-audio-preferences','editor-audio-waveform','editor-timeline','engine-recovery-retry','engine-recovery-state','explorer','export-plan','folder-info','folder-open','folder-pick','game-catalog-refresh','game-profile-remove','game-profile-save','game-profiles','import','init','library','licenses','microphones','notification-sound-import','overlay-preview','recover-replays','recovery-archive','recovery-state','save','save-elsewhere','settings','toggle','trash-list','trash-open','trash-restore','trim','ui-state','update-cancel','update-check','update-download','update-install','update-state','window'];
 
 test('the window can reach exactly the known commands, and nothing else can reach them',async t=>{
  const h=await bootMain(t);
@@ -20,7 +20,7 @@ test('first start writes default settings, binds F8, shows the window and leaves
  assert.equal(saved.folder,h.folder);assert.equal(saved.storage,'disk');assert.equal(saved.hotkey,'F8');assert.equal(saved.language,'tr');assert.equal(saved.duration,120);assert.equal(saved.saveBeforeUpdate,true);
  assert(h.shortcuts.has('F8'));assert.equal(h.window.isVisible(),true);assert.equal(h.tray.tooltip,'Ember');assert.equal(h.capture.running,false);
  const init=await h.call('init');
- assert.deepEqual(Object.keys(init).sort(),['audio','buffered','captureSource','clips','engineRecovery','focus','projectTransfers','recordingHealth','recovery','running','settings']);
+ assert.deepEqual(Object.keys(init).sort(),['audio','buffered','captureSource','clips','engineRecovery','focus','missed','recordingHealth','recovery','running','settings','uiState']);
  assert.equal(init.settings.folder,h.folder);assert.deepEqual(init.clips,[]);assert.equal(init.recovery.count,0);assert.equal(init.engineRecovery.pending,false);assert.equal(init.captureSource,'game');assert.equal(init.running,false);assert.equal(init.buffered,0);
 });
 
@@ -113,7 +113,7 @@ test('the library lists clip files with their media details and serves them to t
  const serve=h.protocols.get('klipmedia');
  assert.equal((await serve(new Request(clips[0].previewUrl))).status,200);
  assert.equal((await serve(new Request('klipmedia://local/unknown'))).status,404);
- const info=await h.call('storage-info');assert.equal(typeof info,'object');assert.equal(info.clipsBytes,clips[0].size);
+
 });
 
 test('clips can be shown in Explorer, renamed and moved to the Recycle Bin',async t=>{
@@ -158,7 +158,7 @@ test('Recycle Bin commands go through the helper and refuse empty selections',as
  assert.deepEqual(await h.call('trash-list'),[]);
  await h.call('trash-open');assert(h.trashRequests.some(request=>request.action==='open'));
  await assert.rejects(h.call('trash-restore',{ids:[]}),/Geri yüklenecek klip seçilmedi/);
- const preview=await h.request('trash-preview',{id:'missing'});assert(preview.error);
+
 });
 
 test('displays, game profiles and engine recovery report their state',async t=>{
@@ -193,16 +193,14 @@ test('update commands check, refuse an install with nothing ready and keep the a
 test('editor helpers refuse unknown clips without disturbing the app',async t=>{
  const h=await bootMain(t);
  for(const [name,payload]of [['editor-audio',{id:'missing'}],['editor-timeline',{id:'missing'}],['editor-audio-waveform',{id:'missing'}],['export-plan',{id:'missing',start:0,end:1,mode:'precise'}],['trim',{id:'missing',start:0,end:1}]])assert((await h.request(name,payload)).error,name);
- assert.equal(await h.call('editor-audio-waveform-cancel',{id:'missing'}),true);
+
  assert.deepEqual(await h.call('library'),[]);
 });
 
-test('notification sound and editor pickers return nothing when cancelled',async t=>{
+test('the notification sound picker returns nothing when cancelled',async t=>{
  const h=await bootMain(t);
  assert.equal(await h.call('notification-sound-import'),null);
- assert.equal(await h.call('project-editor-select'),null);
- assert.deepEqual(await h.call('project-transfer-state'),[]);
- assert.equal(h.dialogs.length,2);assert.equal(h.settings().editorExecutable,undefined);
+ assert.equal(h.dialogs.length,1);
 });
 
 test('quitting stops the buffer first and refuses new commands meanwhile',async t=>{

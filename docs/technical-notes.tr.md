@@ -16,7 +16,6 @@ Derleme: `./tools/build-installer.ps1`. Kurulum ve kaldırma programı `tools/in
 
 ## Kullanım
 
-- Klip seçim kutucuklarıyla seçilen hazır dosyalar **Yeni Projeye Aktar** düğmesi veya sağ tık menüsüyle kendi video editörüne gönderilebilir. EXE, **Ayarlar → Genel → Video Editörü** bölümünden seçilir. Düzenlenebilir proje adı, seçilen klipler ve varsayılan kapalı kopyalama tercihi aktarım penceresindedir. Ember yalnız V1 JSON isteğini oluşturur; gerçek proje, medya havuzu ve isteğe bağlı kopyalama alıcı editöre aittir. Sonuç gelene kadar beklenir; başlatıcının çıkması başarı sayılmaz. Ayrıntılar ve alıcı bağlantısı: [Project Import V1](docs/project-import-v1.md).
 
 - Yerel uygulama `dist/Ember-win32-x64/Ember.exe` ile açılır; yanındaki çalışma zamanı dosyaları birlikte tutulur. Pencereyi kapatmak sistem tepsisine indirir; tamamen kapatmak için tepsiden **Çıkış** seçilir.
 - **Başlat** tamponu açar; **F8** arka planda da son seçili süreyi kaydeder. Varsayılan süre 2 dakika, seçenekler 30 saniye–5 dakikadır. Klipler seçili kayıt klasöründe oyun adına göre ayrılır.
@@ -59,7 +58,7 @@ Herkese açık [0x7839332f/ember](https://github.com/0x7839332f/ember) deposunda
 - İzole Electron testinde 1280×800 ve 850×650 yerleşim, 12 gerçek filmstrip karesi, oynatma/duraklatma/sarma, kesim, ses düzeyleri, dışlanan Discord, EN/TR ve değişmeden kalan dosya adları doğrulandı. %50 oyun sesinin dışa aktarılan genlik oranı yaklaşık **0,5** ölçüldü.
 - Gerçek Windows Bin testleri yalnız kendi dosyalarında önizleme, geri yükleme ve ad çakışmasında veri korumayı doğrular. Güncelleyici testleri gerçek kullanıcı uygulaması yerine geçici deneme klasörlerinde imza, arşiv yolları, değiştirme ve rollback denetler.
 
-`npm test` birim/davranış kontrollerini çalıştırır. Native ölçüm kaynakları: `tests/editor-native-integration.js`, `tests/real-quakelive-live.js`, `tests/av-sync/`, `tools/native-capture/smoke.js`. Test videoları, ekran görüntüleri, kullanıcı profilleri, kimlik bilgileri ve imzalama özel anahtarları kaynak depodan hariçtir.
+`npm test` birim/davranış kontrollerini çalıştırır. Native ölçüm kaynakları: `tests/real-quakelive-live.js`, `tests/av-sync/`, `tools/native-capture/smoke.js`. Test videoları, ekran görüntüleri, kullanıcı profilleri, kimlik bilgileri ve imzalama özel anahtarları kaynak depodan hariçtir.
 
 ## Geliştirme Ve Lisanslar
 

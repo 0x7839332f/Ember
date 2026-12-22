@@ -65,9 +65,7 @@ test('actions show a notice with undo after deleting and restore through the Rec
  delete globalThis.klip;
 });
 
-test('the new interface opens only with the development switch and its page allows nothing remote',()=>{
- const {interfacePage}=require('../src/main/window');
- assert.match(interfacePage({argv:[],env:{}}),/src[\\/]index\.html$/);assert.match(interfacePage({argv:['--new-ui'],env:{}}),/src[\\/]ui[\\/]index\.html$/);assert.match(interfacePage({argv:[],env:{EMBER_NEW_UI:'1'}}),/src[\\/]ui[\\/]index\.html$/);
+test('the interface page allows nothing remote',()=>{
  const page=fs.readFileSync(path.join(__dirname,'../src/ui/index.html'),'utf8'),csp=page.match(/Content-Security-Policy" content="([^"]+)"/)[1];
  assert.match(csp,/script-src 'self';/);assert.match(csp,/connect-src 'none'/);assert.doesNotMatch(csp,/https?:|unsafe-eval/);
  for(const file of ['vendor/preact.module.js','vendor/hooks.module.js','vendor/htm.module.js'])assert.doesNotMatch(fs.readFileSync(path.join(__dirname,'../src/ui',file),'utf8'),/from"(?!\.\/)/,file+' imports only local files');

@@ -13,7 +13,7 @@ import {visibleClips,editableTracks,combinedTrack as combined} from '../lib/libr
 import {duration as clock,size,clipTime,dayGroup} from '../lib/format.js';
 import {call} from '../lib/bridge.js';
 import {Playback} from '../lib/playback.js';
-import {openClip,setFavorite,deleteClips,showError} from '../lib/actions.js';
+import {openClip,openVideo,setFavorite,deleteClips,showError} from '../lib/actions.js';
 import {clipMenuItems} from './clips.js';
 import {go} from '../components/sidebar.js';
 
@@ -28,7 +28,7 @@ const exact=value=>{const m=Math.floor(value/60),s=value-m*60;return m+':'+tenth
 export function PlayerScreen(){
  const {player,clips}=useStore(state=>({player:state.player,clips:state.clips}));
  const clip=clips.find(item=>item.id===player?.id);
- if(!clip)return html`<div class="center"><${Icon} name="Film" size=${34} color="var(--mut)"/><h1>${player?.mode==='edit'?t('editor.noClip'):t('player.missing')}</h1>${player?.mode==='edit'&&html`<p>${t('editor.noClipBody')}</p>`}<div class="actions"><${Button} onClick=${()=>go('clips')}>${t('player.back')}<//></div></div>`;
+ if(!clip)return html`<div class="center"><${Icon} name="Film" size=${34} color="var(--mut)"/><h1>${player?.mode==='edit'?t('editor.noClip'):t('player.missing')}</h1>${player?.mode==='edit'&&html`<p>${t('editor.noClipBody')}</p>`}<div class="actions"><${Button} onClick=${()=>go('clips')}>${t('player.back')}<//>${player?.mode==='edit'&&html`<${Button} icon="FolderOpen" onClick=${openVideo}>${t('editor.openVideo')}<//>`}</div></div>`;
  return html`<${Player} key=${clip.id} clip=${clip} mode=${player.mode} panel=${player.panel}/>`;
 }
 
@@ -46,6 +46,9 @@ function Player({clip,mode,panel}){
   const element=video.current,pb=playback.current=new Playback(element);
   const sync=()=>{setTime(element.currentTime);setPlaying(!element.paused&&!element.ended);};
   for(const name of ['play','pause','seeked','ended','loadedmetadata'])element.addEventListener(name,sync);
+  // Back where it was when the window was closed to save memory.
+  const resume=()=>{const at=getState().player?.resumeAt;if(at>0&&at<element.duration){element.currentTime=at;}if(at!==undefined)setState(state=>({player:{...state.player,resumeAt:undefined}}));};
+  if(element.readyState>=1)resume();else element.addEventListener('loadedmetadata',resume,{once:true});
   let frame;const loop=()=>{setTime(element.currentTime);frame=requestAnimationFrame(loop);};
   const start=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(loop);},stop=()=>cancelAnimationFrame(frame);
   element.addEventListener('play',start);element.addEventListener('pause',stop);
@@ -136,7 +139,7 @@ function Player({clip,mode,panel}){
   <header class="player-head">
    <${Button} kind="ghost" icon="ChevronLeft" iconSize=${20} label=${t('player.back')} onClick=${()=>go('clips')}/>
    <div class="player-title"><h1>${clip.name}</h1><div class="sub num">${clip.game}, ${when(clip,lang)}</div></div>
-   ${editing?html`<${Button} kind="ghost" strong icon="Undo2" label=${t('player.undo')} disabled=${!history.current.past.length} onClick=${undo}/><${Button} kind="ghost" strong icon="Redo2" label=${t('player.redo')} disabled=${!history.current.future.length} onClick=${redo}/><span style=${{width:'8px'}}></span>`
+   ${editing?html`<${Button} kind="ghost" icon="FolderOpen" label=${t('editor.openVideo')} onClick=${openVideo}/><${Button} kind="ghost" strong icon="Undo2" label=${t('player.undo')} disabled=${!history.current.past.length} onClick=${undo}/><${Button} kind="ghost" strong icon="Redo2" label=${t('player.redo')} disabled=${!history.current.future.length} onClick=${redo}/><span style=${{width:'8px'}}></span>`
     :html`<${Button} kind="ghost" icon="Star" label=${clip.favorite?t('card.removeFavorite'):t('card.addFavorite')} pressed=${clip.favorite} class=${clip.favorite?'fav-on':''} onClick=${()=>setFavorite([clip.id],!clip.favorite)}/><${Button} kind="ghost" icon="Ellipsis" label=${t('card.more')} onClick=${more}/><${Button} icon="Scissors" onClick=${()=>openClip(clip.id,'edit',null)}>${t('player.edit')}<//>`}
    <${Button} kind=${editing&&panel==='share'?'sec':'pri'} icon="Share2" onClick=${()=>editing?setPanel(panel==='share'?null:'share'):openClip(clip.id,'edit','share')}>${t('player.share')}<//>
   </header>

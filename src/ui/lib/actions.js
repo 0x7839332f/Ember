@@ -52,14 +52,34 @@ function receive(message){
  if(message.update&&shouldOffer(message.update,state.overlay||state.settings.welcomeDone===false))setState({overlay:{type:'update'}});
 }
 
+// Where the window is, sent to Ember when the window is hidden: after a while
+// hidden the window is closed to save memory, and opened again right here.
+export function uiSnapshot(state=getState()){
+ const video=document.querySelector('.stage video'),scroll=document.querySelector('.grid-scroll');
+ const {game,query,favorites,tag,olderThan}=state.filter;
+ return{screen:state.screen,player:state.player?{id:state.player.id,mode:state.player.mode,panel:state.player.panel||null,time:video?Math.round(video.currentTime*100)/100:0}:null,filter:{game,query,favorites,tag,olderThan:olderThan||0},settingsTab:state.settingsTab,scroll:scroll?Math.round(scroll.scrollTop):0};
+}
+function restoreView(view,clips){
+ if(!view||typeof view!=='object')return;
+ const screens=['clips','trash','settings','player'],next={};
+ if(screens.includes(view.screen))next.screen=view.screen;
+ if(view.screen==='player'){const player=view.player;if(player&&clips.some(clip=>clip.id===player.id))next.player={id:player.id,mode:player.mode==='edit'?'edit':'watch',panel:player.panel||null,resumeAt:Math.max(0,Number(player.time)||0)};else next.screen='clips';}
+ if(view.filter&&typeof view.filter==='object')next.filter={...getState().filter,game:String(view.filter.game||''),query:String(view.filter.query||'').slice(0,200),favorites:!!view.filter.favorites,tag:String(view.filter.tag||''),olderThan:Number(view.filter.olderThan)||0};
+ if(typeof view.settingsTab==='string')next.settingsTab=view.settingsTab;
+ setState(next);
+ const scroll=Number(view.scroll)||0;if(scroll&&next.screen==='clips')requestAnimationFrame(()=>requestAnimationFrame(()=>{const element=document.querySelector('.grid-scroll');if(element)element.scrollTop=scroll;}));
+}
 export async function start(){
  onState(receive);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&getState().ready)call('ui-state',uiSnapshot()).catch(()=>{});});
  try{
   const init=await call('init');
   setLanguage(init.settings?.language);
   setState(state=>({ready:true,settings:init.settings||{},native:{...state.native,running:!!init.running,buffered:Number(init.buffered)||0,focus:init.focus,captureSource:init.captureSource,engineRecovery:init.engineRecovery,recovery:init.recovery,recordingHealth:init.recordingHealth,audio:init.audio||[]}}));
   document.documentElement.dataset.nativeReady='true';
   setClips(await call('library'));
+  restoreView(init.uiState,getState().clips);
+  for(const missed of init.missed||[])receive(missed);
   watch(getState().native);checkDisk();
  }catch(error){setState({ready:true,clipsLoaded:true});failed(error);}
 }
@@ -126,6 +146,10 @@ export function openRecycleBin(){call('trash-open').catch(failed);}
 export function windowAction(action){call('window',action).catch(()=>{});}
 
 // ---- player ------------------------------------------------------------------
+// A video from elsewhere opens in the editor and joins the library under Imported.
+export async function openVideo(){
+ try{const clip=await call('import');if(!clip)return;setClips(await call('library'));openClip(clip.id,'edit');}catch(error){failed(error);}
+}
 export function openClip(id,mode='watch',panel=null){setState({screen:'player',player:{id,mode,panel},overlay:null});seen(id);}
 // Warm the separate audio tracks so they are ready when the clip opens.
 const warmed=new Set();

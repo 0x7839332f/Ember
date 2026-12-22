@@ -151,20 +151,18 @@ async function electronFixture(config) {
     assert.equal(update.installation.phase, 'completed');
     assert.equal(update.installation.bufferRunning, running);
     if (!running) assert.match(update.installation.bufferError, /Isolated capture startup failure/);
+    // The interface tells the result in a notice.
     const ui = await until(async () => {
-      const value = await window.webContents.executeJavaScript(`(() => {
-        const result = document.getElementById('sk-update-result');
-        return {text: result?.textContent || '', hidden: result?.hidden,
-          status: result?.dataset.status, running: document.getElementById('sk-buffer-dot')?.dataset.on};
-      })()`);
-      return value.status === 'installed' ? value : false;
+      const value = await window.webContents.executeJavaScript(`(async () => ({
+        text: [...document.querySelectorAll('.toast-title')].map(item => item.textContent).join(' | '),
+        running: String(!!(await window.klip.call('init')).running)
+      }))()`);
+      return /Update completed/.test(value.text) ? value : false;
     }, 'Renderer never displayed completed installation');
-    assert.equal(ui.hidden, false);
-    assert.match(ui.text, /Update Completed/);
-    if (running) assert.match(ui.text, /Replay Buffer Ready/);
+    if (running) assert.match(ui.text, /the replay buffer is ready/);
     else {
-      assert.match(ui.text, /Replay Buffer Could Not Start: Isolated capture startup failure/);
-      assert.doesNotMatch(ui.text, /Replay Buffer Ready/);
+      assert.match(ui.text, /the replay buffer could not start: Isolated capture startup failure/);
+      assert.doesNotMatch(ui.text, /the replay buffer is ready/);
     }
     assert.equal(ui.running, String(running));
     const initial = await window.webContents.executeJavaScript("window.klip.call('init')");

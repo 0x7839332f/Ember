@@ -55,7 +55,6 @@ function functions(ctx){
 
 function register(ctx){
  ctx.app.on('second-instance',(_event,argv)=>{if(argv.includes(STARTUP_ARG))return;ctx.revealRequested=true;ctx.showMainWindow();});
- ctx.app.on('will-quit',()=>ctx.projectTransfers.close());
  ctx.app.on('before-quit',event=>ctx.beforeQuit(event));
 }
 

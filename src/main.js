@@ -45,7 +45,6 @@ app.whenReady().then(async()=>{
  protocol.handle('klipmedia',ctx.serveMedia);
  await ctx.createCapture();
  await ctx.createWindow();
- ctx.projectTransfers.initialize().catch(error=>ctx.status('Aktarım geçmişi okunamadı: '+error.message));
  try{ctx.bindHotkey(ctx.state.hotkey);}catch(e){ctx.status(e.message);}
  ctx.watchWindow();
  ctx.createTray();
@@ -55,4 +54,5 @@ app.whenReady().then(async()=>{
  ctx.startBufferOnLaunch();
  await ctx.acknowledgeUpdate().catch(error=>ctx.status(error.message));
  ctx.startUpdateChecks();
+ setTimeout(()=>ctx.cleanUpdateLeftovers().catch(error=>console.warn('Update leftovers:',error.message)),3*60*1000).unref?.();
 });

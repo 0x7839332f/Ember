@@ -5,24 +5,49 @@
 const path=require('node:path'),{pathToFileURL}=require('node:url');
 const {translate}=require('../i18n');
 const {shouldStartHidden}=require('../startup');
+const {ClipSound}=require('../clip-sound');
 
 const SRC=path.join(__dirname,'..');
-const DEVICE_LOGIN=new Set(['https://github.com/login/device','https://github.com/login/device/']);
 // The start-up card appears only when the window takes longer than this to load,
 // so a quick start never flashes it.
 const SPLASH_AFTER_MS=350;
-// The new interface (src/ui) opens only with --new-ui or EMBER_NEW_UI=1 while
-// it is being built; the old one stays the default.
-function interfacePage({argv=process.argv,env=process.env}={}){
- return argv.includes('--new-ui')||env.EMBER_NEW_UI==='1'?path.join(SRC,'ui','index.html'):path.join(SRC,'index.html');
-}
+// A window kept hidden this long is closed to give its memory back; the tray
+// opens it again where it was left.
+const CLOSE_AFTER_MS=60000;
+const PAGE=path.join(SRC,'ui','index.html');
 
 function functions(ctx){
- function showMainWindow(){const win=ctx.win;if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus();}}
+ // Shows the window, opening it again first if it was closed to save memory.
+ function showMainWindow(){
+  clearTimeout(ctx.closeTimer);ctx.closeTimer=null;
+  const win=ctx.win;
+  if(win&&!win.isDestroyed()){if(win.isMinimized())win.restore();win.show();win.focus();return Promise.resolve(win);}
+  if(ctx.quitting)return Promise.resolve(null);
+  ctx.reopening||=ctx.createWindow({reveal:true}).then(()=>{ctx.bindWindow();const next=ctx.win;if(next&&!next.isDestroyed())next.focus();return next;}).finally(()=>{ctx.reopening=null;});
+  return ctx.reopening;
+ }
+ // Closes the hidden window. Recording, the clip key, the tray and the clip
+ // sound go on without it.
+ function releaseWindow(){
+  const win=ctx.win;ctx.closeTimer=null;
+  if(!win||win.isDestroyed()||win.isVisible()||ctx.quitting||ctx.updating||ctx.reopening)return false;
+  if(ctx.updateContext&&!ctx.completedUpdateHealth)return false;
+  ctx.win=null;ctx.clipSound?.prepare(ctx.state);win.destroy();return true;
+ }
+ function scheduleRelease(){
+  clearTimeout(ctx.closeTimer);
+  ctx.closeTimer=setTimeout(()=>ctx.releaseWindow(),Number(ctx.process.env.EMBER_WINDOW_CLOSE_MS)||CLOSE_AFTER_MS);ctx.closeTimer.unref?.();
+ }
  // True while someone can see the window: shown and not minimised.
  function windowShowing(){const win=ctx.win;return !!win&&!win.isDestroyed()&&win.isVisible()&&!win.isMinimized();}
  function status(message,extra={}){
-  const win=ctx.win;if(!win||win.isDestroyed()||win.webContents.isDestroyed())return;
+  const win=ctx.win;
+  if(!win||win.isDestroyed()||win.webContents.isDestroyed()){
+   // A failed save must not go unnoticed while the window is closed.
+   if(extra.clipRequestCue&&ctx.state.sound!==false)ctx.clipSound?.play().catch(()=>{});
+   if(extra.saveFailed&&message){ctx.missed=[...(ctx.missed||[]),{message,saveFailed:true}].slice(-5);try{ctx.tray?.displayBalloon({title:'Ember',content:message,iconType:'warning'});}catch{}}
+   return;
+  }
   const capture=ctx.capture;
   win.webContents.send('native-state',{message,saving:ctx.saving,running:!!capture?.running,captureHealth:capture?.health,engineRecovery:ctx.engineRecovery.state(),recordingHealth:ctx.recordingHealth.read(capture),displaySelection:capture?.displaySelection,recovery:ctx.recovery.state(),buffered:capture?.running?Math.min(ctx.state.duration,Math.floor((Date.now()-capture.started)/1000)):0,...extra});
  }
@@ -35,7 +60,7 @@ function functions(ctx){
  }
  async function confirmRecoveryDiscard(restarting=false){
   const win=ctx.win;
-  if(!win?.isVisible()||win.isMinimized())ctx.showMainWindow();
+  if(!win||win.isDestroyed()||!win.isVisible()||win.isMinimized())await ctx.showMainWindow();
   const text=value=>translate(value,ctx.state.language);
   const choice=await ctx.dialog.showMessageBox(ctx.win,{
    type:'warning',
@@ -48,7 +73,7 @@ function functions(ctx){
   return choice.response===1;
  }
  function windowAction(action){
-  const win=ctx.win;
+  const win=ctx.win;if(!win||win.isDestroyed())return;
   if(action==='minimize')win.minimize();
   else if(action==='maximize')win.isMaximized()?win.unmaximize():win.maximize();
   else if(action==='close')win.close();
@@ -69,15 +94,15 @@ function functions(ctx){
   const splash=ctx.splash;ctx.splash=null;
   if(splash&&!splash.isDestroyed())splash.destroy();
  }
- async function createWindow(){
+ async function createWindow({reveal=false}={}){
   const {BrowserWindow}=ctx.electron;
-  const visible=!ctx.updateContext&&(ctx.revealRequested||!ctx.state.welcomeDone&&ctx.newInterface||!shouldStartHidden(ctx.state,ctx.process.argv));
-  // The new interface opens hidden and shows once it has drawn, with the card
+  const visible=reveal||!ctx.updateContext&&(ctx.revealRequested||!ctx.state.welcomeDone||!shouldStartHidden(ctx.state,ctx.process.argv));
+  // The window opens hidden and shows once it has drawn, with the card
   // standing in if that takes a moment.
-  const waitForPaint=visible&&ctx.newInterface;
-  const win=ctx.win=new BrowserWindow({width:1280,height:800,minWidth:850,minHeight:650,show:visible&&!waitForPaint,backgroundColor:ctx.newInterface?'#181918':'#19171d',frame:false,title:'Ember',icon:path.join(SRC,'icon.ico'),autoHideMenuBar:true,webPreferences:{preload:path.join(SRC,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
-  win.webContents.setWindowOpenHandler(({url})=>{if(DEVICE_LOGIN.has(url))ctx.shell.openExternal(url).catch(error=>ctx.status(error.message));return{action:'deny'};});
-  const page=interfacePage({argv:ctx.process.argv,env:ctx.process.env});
+  const waitForPaint=visible;
+  const win=ctx.win=new BrowserWindow({width:1280,height:800,minWidth:850,minHeight:650,show:visible&&!waitForPaint,backgroundColor:'#181918',frame:false,title:'Ember',icon:path.join(SRC,'icon.ico'),autoHideMenuBar:true,webPreferences:{preload:path.join(SRC,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true}});
+  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  const page=PAGE;
   win.webContents.on('will-navigate',(e,url)=>{if(url!==pathToFileURL(page).href)e.preventDefault();});
   win.on('show',()=>ctx.closeSplash());
   if(waitForPaint){
@@ -87,21 +112,35 @@ function functions(ctx){
    try{await win.loadFile(page);}finally{reveal();}
   }else await win.loadFile(page);
  }
- // Called once the window has loaded: the per-second tick and window events.
- function watchWindow(){
-  const win=ctx.win;
-  ctx.timer=setInterval(()=>ctx.tick(),1000);
+ // The events of the current window. A window that opened hidden, at sign-in
+ // to Windows, is closed like any hidden one.
+ function bindWindow(){
+  const win=ctx.win;if(!win||win.isDestroyed())return;
   win.on('focus',()=>ctx.previewQueue.wake());
   win.on('close',e=>{if(!ctx.quitting){e.preventDefault();win.hide();}});
-  for(const name of ['show','restore'])win.on(name,()=>ctx.status(''));
+  for(const name of ['show','restore'])win.on(name,()=>{clearTimeout(ctx.closeTimer);ctx.closeTimer=null;ctx.status('');});
+  win.on('hide',()=>ctx.scheduleRelease());
+  if(!win.isVisible())ctx.scheduleRelease();
  }
- return{showMainWindow,windowShowing,status,tick,confirmRecoveryDiscard,windowAction,showSplash,closeSplash,createWindow,watchWindow};
+ // Called once at start: the per-second tick and the first window's events.
+ function watchWindow(){
+  ctx.timer=setInterval(()=>ctx.tick(),1000);
+  ctx.bindWindow();
+ }
+ return{showMainWindow,releaseWindow,scheduleRelease,windowShowing,status,tick,confirmRecoveryDiscard,windowAction,showSplash,closeSplash,createWindow,bindWindow,watchWindow};
 }
 
-function create(ctx){ctx.newInterface=interfacePage({argv:ctx.process.argv,env:ctx.process.env})===path.join(SRC,'ui','index.html');}
+function create(ctx){
+ ctx.clipSound=new ClipSound({helper:path.join(ctx.toolDir,'clip-sound.exe'),cacheDir:path.join(ctx.app.getPath('userData'),'cache'),soundsDir:path.join(SRC,'sounds'),resolveCustom:file=>ctx.notificationSounds.resolve(file),run:(...args)=>ctx.run(...args),spawn:(...args)=>ctx.spawn(...args)});
+}
 
 function register(ctx){
  ctx.handle('window',action=>ctx.windowAction(action));
+ ctx.app.on('will-quit',()=>ctx.clipSound.close());
+ // Ember lives in the tray: closing its last window must not end it.
+ ctx.app.on('window-all-closed',()=>{});
+ // Where the window was, so a window opened again from the tray comes back there.
+ ctx.handle('ui-state',value=>{const text=JSON.stringify(value??null);ctx.uiState=text.length<=20000&&value&&typeof value==='object'?JSON.parse(text):null;return true;});
 }
 
-module.exports={interfacePage,functions,create,register};
+module.exports={functions,create,register};

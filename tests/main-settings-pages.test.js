@@ -6,12 +6,8 @@ const {use}=require('./helpers/main-parts');
 const {parseMicrophones}=require('../src/microphones');
 const {captureSettingsChanged}=require('../src/settings-policy');
 
-test('a first start without a settings file asks first in the new interface and starts at once in the old one',async t=>{
- await t.test('old interface',async t=>{
-  const h=await bootMain(t,{fresh:true});await h.until(()=>h.capture.running,'buffer');
-  assert.equal(h.settings().welcomeDone,false);
- });
- await t.test('new interface',async t=>{
+test('a first start without a settings file asks first and waits to record',async t=>{
+ await t.test('first start',async t=>{
   const h=await bootMain(t,{fresh:true,env:{EMBER_NEW_UI:'1'}});await h.settle();
   assert.equal(h.capture.running,false);assert.equal(h.window.isVisible(),true);
   assert.equal((await h.call('init')).settings.welcomeDone,false);

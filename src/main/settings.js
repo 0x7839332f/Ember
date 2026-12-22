@@ -10,7 +10,6 @@ const {reconcileStartup}=require('../startup');
 const {migrateDefaultClipFolder}=require('../brand-migration');
 const {normalizeVideoQuality}=require('../video-quality');
 const {loadInstallationPreferences}=require('../installation-preferences');
-const {validateEditorExecutable}=require('../project-transfer');
 const {NotificationSound}=require('../notification-sound');
 const {listMicrophones}=require('../microphones');
 
@@ -136,14 +135,7 @@ function functions(ctx){
   await ctx.writeSettings(ctx.state);
   return ctx.notificationSounds.settings(ctx.state);
  }
- async function selectEditor(){
-  const pick=await ctx.dialog.showOpenDialog(ctx.win,{title:translate('Video Editörünü Seç',ctx.state.language),properties:['openFile'],filters:[{name:'Windows EXE',extensions:['exe']}]});
-  if(pick.canceled)return null;
-  const editorExecutable=await validateEditorExecutable(pick.filePaths[0]),next={...ctx.state,editorExecutable};
-  await ctx.writeSettings(next);ctx.state=next;if(ctx.capture.running)ctx.capture.config=ctx.state;
-  return{editorExecutable};
- }
- return{writeSettings,loadSettings,bindHotkey,updateSettings,setAudioTrack,importNotificationSound,selectEditor,insideApp,pickFolder,folderInfo,openFolder,licenses};
+ return{writeSettings,loadSettings,bindHotkey,updateSettings,setAudioTrack,importNotificationSound,insideApp,pickFolder,folderInfo,openFolder,licenses};
 }
 
 function create(ctx){
@@ -155,7 +147,6 @@ function register(ctx){
  ctx.handle('settings',next=>ctx.updateSettings(next));
  ctx.handle('audio',payload=>ctx.setAudioTrack(payload));
  ctx.handle('notification-sound-import',()=>ctx.importNotificationSound());
- ctx.handle('project-editor-select',()=>ctx.selectEditor());
  ctx.handle('microphones',()=>listMicrophones(ctx.execFile));
  ctx.handle('folder-pick',payload=>ctx.pickFolder(payload));
  ctx.handle('folder-info',()=>ctx.folderInfo());

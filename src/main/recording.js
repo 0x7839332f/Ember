@@ -154,7 +154,7 @@ function functions(ctx){
  function startBufferOnLaunch(){
   if(ctx.updateContext||!(ctx.state.autoBuffer||ctx.process.argv.includes(RESTART_BUFFER_ARG)))return;
   // On a first start the new interface asks three questions; recording starts from there.
-  if(!ctx.state.welcomeDone&&ctx.newInterface)return;
+  if(!ctx.state.welcomeDone)return;
   const journal=ctx.performanceJournal;
   ctx.trackOperation(()=>ctx.start()).catch(e=>{
    ctx.status(e.message);journal.event('buffer-start-failed',{source:'startup',message:String(e.message||e)});

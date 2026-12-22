@@ -40,7 +40,6 @@ Ember runs a headless [libobs](https://github.com/obsproject/obs-studio) engine 
 - Built-in viewer with speed control (0.25×–2×) and frame stepping.
 - Trim editor with a real filmstrip, per-track volume and waveform.
 - **Fast** (keyframe copy) or **precise** (frame-accurate NVENC) export, plus **Discord-ready** presets that fit 10, 50 or 500 MB.
-- Send selected clips to your own video editor as a new project.
 
 **App**
 - Turkish and English interface, tray mode, start with Windows.

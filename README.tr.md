@@ -40,7 +40,6 @@ Ember arka planda pencere açmadan bir [libobs](https://github.com/obsproject/ob
 - Hız ayarı (0,25×–2×) ve kare kare ilerlemeli izleyici.
 - Gerçek karelerden filmstrip, iz başına ses düzeyi ve dalga formu olan kesim editörü.
 - **Hızlı** (anahtar kare kopyası) veya **hassas** (kareye kadar NVENC) dışa aktarma; 10, 50 veya 500 MB'a sığan **Discord** ayarları.
-- Seçili klipleri kendi video editöründe yeni proje olarak açma.
 
 **Uygulama**
 - Türkçe ve İngilizce arayüz, tepside çalışma, Windows ile başlatma.

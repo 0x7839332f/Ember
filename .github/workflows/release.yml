@@ -48,7 +48,6 @@ jobs:
           ./tools/native-capture/test-audio-journal.ps1
           ./tools/native-capture/test-source-health.ps1
           ./tools/native-capture/build-recovery-test.ps1
-          node tools/build-ui.js
           # Native PowerShell/Electron fixtures share limited Windows runner resources.
           node --test --test-concurrency=1 tests/*.test.js tools/native-capture/adapter.test.js tools/native-capture/durable-recovery.test.js
       # Branch pushes/manual checks never make a distributable or publish assets.
@@ -75,6 +74,6 @@ jobs:
         shell: pwsh
         run: |
           $version=(Get-Content package.json -Raw | ConvertFrom-Json).version
-          ./tools/github/gh.exe release create $env:GITHUB_REF_NAME "dist/Ember-v$version-win32-x64.zip" "dist/Ember-$version-Setup.exe" "dist/Ember-$version-Setup.exe.sha256" dist/ember-update.json dist/ember-update.sig --repo $env:GITHUB_REPOSITORY --verify-tag --title "Ember $version" --notes-file "docs/releases/$version.md"
+          gh release create $env:GITHUB_REF_NAME "dist/Ember-v$version-win32-x64.zip" "dist/Ember-$version-Setup.exe" "dist/Ember-$version-Setup.exe.sha256" dist/ember-update.json dist/ember-update.sig --repo $env:GITHUB_REPOSITORY --verify-tag --title "Ember $version" --notes-file "docs/releases/$version.md"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

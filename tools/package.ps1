@@ -13,15 +13,14 @@ try {
   if ($LASTEXITCODE -ne 0) { throw 'Window watcher build failed' }
   & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /reference:System.Web.Extensions.dll /reference:Microsoft.CSharp.dll /out:tools\recycle-bin.exe tools\recycle-bin.cs
   if ($LASTEXITCODE -ne 0) { throw 'Recycle Bin helper build failed' }
-  node tools/build-ui.js
-  if ($LASTEXITCODE -ne 0) { throw 'UI build failed' }
+  & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /out:tools\clip-sound.exe tools\clip-sound.cs
+  if ($LASTEXITCODE -ne 0) { throw 'Clip sound helper build failed' }
   $ignore=@(
     '^/(tests|test-buffer|dist|node_modules|\.git|\.github|docs)(?:/|$)',
     '^/engine/obs/config(?:/|$)',
     '^/engine/(?!obs(?:/|$))',
-    '^/src/ui-template\.html$',
     '^/tools/(build-deps|native-capture/build|native-capture/smoke-buffer)(?:/|$)',
-    '^/tools/(build-ui\.js|package\.ps1|verify-package\.js|bootstrap-runtime\.ps1|sign-release\.js|build-installer\.ps1)$',
+    '^/tools/(package\.ps1|verify-package\.js|bootstrap-runtime\.ps1|sign-release\.js|build-installer\.ps1)$',
     '^/tools/installer(?:/|$)',
     '^/tools/native-capture/KlipHeadlessSmoke\.exe$',
     '^/engine/obs/bin/64bit/(obs64\.exe|obs-frontend-api\.dll|Qt6[^/]*\.dll)$',
@@ -51,7 +50,7 @@ try {
   foreach($runtime in @('MSVCP140.dll','VCRUNTIME140.dll','VCRUNTIME140_1.dll')) {
     if(-not(Test-Path -LiteralPath (Join-Path $captureRoot "bin/64bit/$runtime"))){throw "Packaged app-local runtime missing: $runtime"}
   }
-  foreach($helper in @('update-install.exe','github/gh.exe','window-watcher.exe','recycle-bin.exe')){if(-not(Test-Path -LiteralPath (Join-Path $packagedRoot "resources/app/tools/$helper"))){throw "Packaged helper missing: $helper"}}
+  foreach($helper in @('update-install.exe','window-watcher.exe','recycle-bin.exe','clip-sound.exe')){if(-not(Test-Path -LiteralPath (Join-Path $packagedRoot "resources/app/tools/$helper"))){throw "Packaged helper missing: $helper"}}
   node tools/verify-package.js $packagedRoot
   if ($LASTEXITCODE -ne 0) { throw 'Packaged runtime verification failed' }
 } finally { Pop-Location }

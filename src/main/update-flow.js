@@ -6,6 +6,7 @@ const {Updates}=require('../updates');
 const updateConfig=require('../update-config.json');
 const {preserveBeforeUpdate}=require('../settings-policy');
 const {updateLaunchContext,completeUpdateStartup,readInstallHistory}=require('../update-session');
+const {cleanLeftovers}=require('../update-leftovers');
 
 const CHECK_EVERY_MS=15*60*1000;
 
@@ -67,7 +68,14 @@ function functions(ctx){
   ctx.updateTimer=setInterval(()=>{if(!ctx.quitting&&!ctx.updating)updates.check({source:'background'}).catch(error=>updates.failure(error));},CHECK_EVERY_MS);
   ctx.updateTimer.unref();
  }
- return{refreshInstallHistory,acknowledgeUpdate,assertExternalLibrary,applyUpdate,autoDownloadUpdate,startUpdateChecks};
+ // Some minutes after start, and never during an update: old backups and
+ // unfinished update folders next to the app are removed, the newest backup kept.
+ async function cleanUpdateLeftovers(){
+  if(!ctx.app.isPackaged||ctx.updating||ctx.quitting||ctx.updateContext&&!ctx.completedUpdateHealth)return null;
+  const installation=await ctx.refreshInstallHistory().catch(()=>null);if(installation?.status==='installing')return null;
+  return cleanLeftovers(path.dirname(ctx.process.execPath));
+ }
+ return{refreshInstallHistory,acknowledgeUpdate,assertExternalLibrary,applyUpdate,autoDownloadUpdate,startUpdateChecks,cleanUpdateLeftovers};
 }
 
 function create(ctx){
@@ -75,7 +83,7 @@ function create(ctx){
  ctx.updateCache=path.join(app.getPath('userData'),'updates');
  ctx.updateContext=updateLaunchContext(ctx.process.argv,app.getVersion());
  ctx.completedUpdateHealth=null;
- ctx.updates=new Updates({currentVersion:app.getVersion(),...updateConfig,ghPath:path.join(ctx.toolDir,'github','gh.exe'),cacheDir:ctx.updateCache,appRoot:path.dirname(ctx.process.execPath),installerPath:path.join(ctx.toolDir,'update-install.exe'),packaged:app.isPackaged});
+ ctx.updates=new Updates({currentVersion:app.getVersion(),...updateConfig,cacheDir:ctx.updateCache,appRoot:path.dirname(ctx.process.execPath),installerPath:path.join(ctx.toolDir,'update-install.exe'),packaged:app.isPackaged});
  ctx.updates.on('state',update=>{ctx.status('',{update});if(update.status==='available')setImmediate(()=>ctx.autoDownloadUpdate());});
 }
 
@@ -85,7 +93,6 @@ function register(ctx){
  handle('update-check',async()=>{await ctx.refreshInstallHistory();return ctx.updates.check({manual:true,source:'manual'});});
  handle('update-download',()=>ctx.updates.download());
  handle('update-cancel',()=>ctx.updates.cancelDownload());
- handle('update-login',()=>ctx.updates.login());
  handle('update-install',()=>ctx.applyUpdate());
 }
 

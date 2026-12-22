@@ -22,15 +22,6 @@ if(-not (Test-Path -LiteralPath (Join-Path $engineDir 'bin/64bit/obs.dll')) -or 
  Get-ChildItem -LiteralPath $payload | Copy-Item -Destination $engineDir -Recurse -Force
 }
 & (Join-Path $PSScriptRoot 'prepare-capture-runtime.ps1') -EngineRoot $engineDir
-$githubDir=Join-Path $PSScriptRoot 'github'
-if(-not (Test-Path -LiteralPath (Join-Path $githubDir 'gh.exe'))){
- $archive=Get-VerifiedArchive 'github-cli-2.103.3' $manifest.githubCli
- $extraction=Join-Path $cacheDir 'github-cli-extracted'
- Expand-Archive -LiteralPath $archive -DestinationPath $extraction -Force
- New-Item -ItemType Directory -Path $githubDir -Force | Out-Null
- Copy-Item -LiteralPath (Join-Path $extraction 'bin/gh.exe') -Destination (Join-Path $githubDir 'gh.exe')
- Copy-Item -LiteralPath (Join-Path $extraction 'LICENSE') -Destination (Join-Path $githubDir 'LICENSE')
-}
 if($FfmpegBin){
  $FfmpegBin=(Resolve-Path -LiteralPath $FfmpegBin).Path
  $vswhere=Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'

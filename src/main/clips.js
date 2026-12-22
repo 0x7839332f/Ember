@@ -12,12 +12,10 @@ const {EditorAudio}=require('../audio-editor');
 const {planClipExport,exportClip}=require('../clip-export');
 const {EditorAudioPreferences}=require('../editor-audio-preferences');
 const {AudioWaveforms}=require('../audio-waveform');
-const {StorageInfo}=require('../storage-info');
 const {assertClipSource}=require('../clip-source');
 const {ClipMetadata}=require('../clip-metadata');
 const {TimelinePreviews}=require('../timeline');
 const {relocateRestoredClip}=require('../brand-migration');
-const {ProjectTransfer}=require('../project-transfer');
 
 const IMPORTED='İçe aktarılanlar';
 
@@ -127,37 +125,28 @@ function create(ctx){
  const resolve=id=>ctx.known.get(id),run=(...args)=>ctx.run(...args),probe=file=>ctx.probe(file),asset=file=>ctx.asset(file),revoke=url=>ctx.revokeAsset(url);
  ctx.audioPreferences=new EditorAudioPreferences({file:path.join(userData,'editor-audio-mixes.json')});
  ctx.clipMetadata=new ClipMetadata({file:path.join(userData,'clip-metadata.json')});
- ctx.storageInfo=new StorageInfo({cacheDir});
  ctx.waveforms=new AudioWaveforms({cacheDir,resolve,run});
  ctx.recycle=new WindowsTrash({historyFile:path.join(userData,'trash-history.json'),root:()=>ctx.state.folder,helper:path.join(ctx.toolDir,'recycle-bin.exe')});
  ctx.trashMedia=new TrashMedia({trash:ctx.recycle,cacheDir,run,probe,asset,revoke});
  ctx.editorAudio=new EditorAudio({cacheDir,resolve,run,asset,revoke});
  ctx.playbackMedia=new PlaybackMedia({cacheDir,run,probe,queue:job=>ctx.previewQueue.run(job,{first:true})});
  ctx.timeline=new TimelinePreviews({cacheDir,resolve,run,asset,revoke});
- ctx.projectTransfers=new ProjectTransfer({directory:path.join(userData,'project-imports'),resolveClip:resolve,getEditor:()=>ctx.state?.editorExecutable||'',probe});
- ctx.projectTransfers.on('change',jobs=>ctx.status('',{projectTransfers:jobs}));
 }
 
 function register(ctx){
  const {handle}=ctx;
  handle('library',()=>ctx.library());
- handle('storage-info',()=>ctx.storageInfo.read({folder:ctx.state.folder,clips:ctx.librarySnapshot}));
  handle('clip-metadata',payload=>ctx.updateClipMetadata(payload));
- handle('project-transfer-state',()=>ctx.projectTransfers.list());
- handle('project-transfer-start',payload=>ctx.trackOperation(()=>ctx.projectTransfers.create(payload)));
- handle('project-transfer-retry',({requestId})=>ctx.trackOperation(()=>ctx.projectTransfers.retry(requestId)));
  handle('explorer',id=>ctx.showInExplorer(id));
  handle('clip-copy',({id}={})=>ctx.copyClip(id));
  handle('delete',payload=>ctx.deleteClips(payload));
  handle('trash-list',async()=>ctx.trashMedia.entries(await ctx.recycle.list()));
- handle('trash-preview',({id})=>ctx.trashMedia.preview(id));
  handle('trash-open',()=>ctx.recycle.open());
  handle('trash-restore',payload=>ctx.restoreFromTrash(payload));
  handle('editor-audio',payload=>ctx.editorAudio.get(payload));
  handle('editor-timeline',payload=>ctx.timeline.get(payload));
  handle('editor-audio-preferences',payload=>ctx.trackOperation(()=>ctx.audioPreferences.handle(payload,ctx.known.get(payload?.id))));
  handle('editor-audio-waveform',payload=>ctx.trackOperation(()=>ctx.waveforms.get(payload)));
- handle('editor-audio-waveform-cancel',({id})=>{ctx.waveforms.invalidate(id);return true;});
  handle('import',()=>ctx.importClip());
  handle('export-plan',payload=>ctx.trackOperation(()=>ctx.planExport(payload)));
  handle('trim',payload=>ctx.trimClip(payload));
