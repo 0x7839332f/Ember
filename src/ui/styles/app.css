@@ -17,13 +17,16 @@ h1,h2,p{margin:0}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* Buttons */
-.btn{border:0;margin:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;height:36px;padding:0 14px;border-radius:var(--r-control);font-size:14px;font-weight:600;background:var(--hi);color:var(--text);text-decoration:none;transition:filter .12s,background-color .12s}
-.btn:hover{filter:brightness(1.12)}
-.btn:active{filter:brightness(.95)}
-.btn:disabled,.btn[aria-disabled=true]{cursor:default;filter:none;opacity:.5}
+.btn{border:0;margin:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;height:36px;padding:0 14px;border-radius:var(--r-control);font-size:14px;font-weight:600;background:var(--hi);color:var(--text);text-decoration:none;transition:background-color .12s,color .12s}
+/* Hover changes the fill, never a filter: a filter puts the button on its own layer and Chromium then draws its text with grey antialiasing, so the label looks thinner while hovered. :where keeps the specificity of the plain selector. */
+.btn:hover:where(:not(:disabled,[aria-disabled=true])){background:var(--hi-hover)}
+.btn:active:where(:not(:disabled,[aria-disabled=true])){background:var(--hi-press)}
+.btn:disabled,.btn[aria-disabled=true]{cursor:default;opacity:.5}
 .btn.pri{background:var(--ember);color:var(--ink);font-weight:700}
+.btn.pri:hover:where(:not(:disabled,[aria-disabled=true])){background:var(--ember-hover)}
+.btn.pri:active:where(:not(:disabled,[aria-disabled=true])){background:var(--ember-press)}
 .btn.ghost{background:transparent;color:var(--mut)}
-.btn.ghost:hover{background:var(--up);filter:none;color:var(--text)}
+.btn.ghost:hover{background:var(--up);color:var(--text)}
 .btn.ghost.strong{color:var(--text)}
 .btn.square{width:36px;padding:0}
 .btn.sm{height:32px;font-size:13.5px}.btn.sm.square{width:32px}
@@ -161,7 +164,7 @@ h1,h2,p{margin:0}
 @keyframes rise{from{opacity:0;transform:translate(var(--rise-x,0),8px)}to{opacity:1;transform:translate(var(--rise-x,0),0)}}
 .selbar{--rise-x:-50%}
 @keyframes fade{from{opacity:0}to{opacity:1}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* Ember does not follow Windows "animation effects": "Adjust for best performance" turns that off for gaming, and Chromium then reports reduced motion. Every motion here is a short fade or a few pixels, so it plays regardless. */
 .main{--pad:28px}
 @media (min-width:1740px){.main{--pad:40px}}
 
@@ -309,8 +312,9 @@ input.number:focus-visible{outline:2px solid var(--ember)}
 .seg[aria-disabled=true]{opacity:.5}
 .select{height:36px;padding:0 10px 0 12px;border:0;border-radius:var(--r-control);background:var(--up);color:var(--text);font-size:14px;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;flex:none}
 .select span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.select:hover{filter:brightness(1.12)}
-.select:disabled{opacity:.5;cursor:default;filter:none}
+.select{transition:background-color .12s}
+.select:hover:where(:not(:disabled)){background:var(--up-hover)}
+.select:disabled{opacity:.5;cursor:default}
 .slider.level{--track-fill:#d6d9d2}
 .slider.level.zero::-webkit-slider-thumb{background:#8b8f88}
 .menu.top{z-index:60}

@@ -3,6 +3,7 @@
 @font-face{font-family:'Hanken Grotesk';font-style:normal;font-weight:100 900;font-display:block;src:url(../fonts/hanken-grotesk-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 :root{
  --rail:#111211;--bg:#181918;--up:#212321;--hi:#2c2e2b;--line:#30332f;--off:#434741;
+ --up-hover:#252725;--hi-hover:#313330;--hi-press:#2a2c29;--ember-hover:#ff6734;--ember-press:#e6572c;
  --text:#eceee9;--mut:#a5a9a2;--ember:#f25c2e;--ink:#1c0b04;--warn:#e9b84a;--danger:#ef6a5a;
  --font:'Hanken Grotesk','Segoe UI',sans-serif;
  --fs:14px;--fs-small:12.5px;--fs-title:23px;

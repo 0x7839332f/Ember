@@ -11,4 +11,4 @@ html,body{margin:0;height:100%;overflow:hidden;background:transparent;font-famil
 .ticks{display:block;margin-top:10px}
 @keyframes in{from{opacity:0;transform:translateY(-6px)}}
 @keyframes out{to{opacity:0;transform:translateY(-6px)}}
-@media (prefers-reduced-motion:reduce){.notice,.notice.out{animation:none}}
+
