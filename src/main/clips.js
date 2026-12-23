@@ -67,7 +67,10 @@ function functions(ctx){
   if(ctx.busy||ctx.saving)throw new Error('Devam eden işlemin bitmesini bekle.');
   ctx.busy=true;ctx.deleting=true;
   try{
-   const result=await trashClips(ids,{known:ctx.known,trashItem:async file=>{await ctx.recycle.remember(file);await ctx.shell.trashItem(file);}});
+   await ctx.stopMediaFor((Array.isArray(ids)?ids:[]).map(id=>ctx.known.get(id)?.file).filter(Boolean));
+   // A player or preview can hold the file for a moment longer; one retry, then a plain reason.
+   const trash=async file=>{try{await ctx.shell.trashItem(file);}catch{await new Promise(done=>setTimeout(done,400));try{await ctx.shell.trashItem(file);}catch{throw new Error('Dosya kullanımda.');}}};
+   const result=await trashClips(ids,{known:ctx.known,trashItem:async file=>{await ctx.recycle.remember(file);await trash(file);}});
    for(const id of result.deleted){ctx.editorAudio.invalidate(id);ctx.timeline.invalidate(id);ctx.waveforms.invalidate(id);}
    for(const [key,clip]of ctx.cache)if(result.deleted.includes(clip.id)){ctx.cache.delete(key);for(const url of [clip.videoUrl,clip.previewUrl,clip.thumbnail])if(url)ctx.revokeAsset(url);}
    return{...result,clips:await ctx.library()};

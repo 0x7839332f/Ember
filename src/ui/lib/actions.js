@@ -107,18 +107,20 @@ export function addTag(ids,tag){const value=tag.trim();return value?patchClips(i
 export function showInFolder(id){call('explorer',id).catch(failed);}
 
 const normal=file=>String(file||'').replace(/\//g,'\\').toLowerCase();
+// True when at least one clip went to the Recycle Bin.
 export async function deleteClips(ids){
- const {clips}=getState(),chosen=clips.filter(clip=>ids.includes(clip.id));if(!chosen.length)return;
+ const {clips}=getState(),chosen=clips.filter(clip=>ids.includes(clip.id));if(!chosen.length)return false;
  try{
   const result=await call('delete',{ids:chosen.map(clip=>clip.id)});setClips(result.clips);
   const gone=chosen.filter(clip=>result.deleted.includes(clip.id));
   if(result.failed?.length)failed(new Error(result.failed[0].error));
-  if(!gone.length)return;
+  if(!gone.length)return false;
   const one=gone.length===1;
   toast({title:one?t('toast.deleted'):t('toast.deletedMany',{count:gone.length}),body:one?t('toast.deletedBody',{name:gone[0].name}):t('toast.deletedManyBody'),timeout:10000,
    actions:[{label:t('toast.undo'),icon:'Undo2',run:()=>undoDelete(gone.map(clip=>clip.file))}]});
   if(getState().screen==='trash')loadTrash();
- }catch(error){failed(error);}
+  return true;
+ }catch(error){failed(error);return false;}
 }
 async function undoDelete(files){
  try{

@@ -107,7 +107,10 @@ function Player({clip,mode,panel}){
  const order=useMemo(()=>{const {clips,filter}=getState();return visibleClips(clips,filter).map(item=>item.id);},[clip.id]);
  const step=delta=>{const at=order.indexOf(clip.id),next=order[at+delta];if(next)openClip(next,mode,null);};
  const setPanel=next=>setState(state=>({player:{...state.player,panel:next}}));
- const more=event=>{const rect=event.currentTarget.getBoundingClientRect();setState({overlay:{type:'menu',x:rect.right-236,y:rect.bottom+6,label:t('card.more'),items:clipMenuItems([clip.id],{player:true,afterDelete:()=>go('clips')})}});};
+ // After a delete the next clip plays (or the one before it); the library when none is left.
+ const afterDelete=()=>{const at=order.indexOf(clip.id),next=order[at+1]||order[at-1];if(next&&getState().clips.some(item=>item.id===next))openClip(next,mode,null);else go('clips');};
+ const remove=async()=>{video.current?.pause();if(await deleteClips([clip.id]))afterDelete();};
+ const more=event=>{const rect=event.currentTarget.getBoundingClientRect();setState({overlay:{type:'menu',x:rect.right-236,y:rect.bottom+6,label:t('card.more'),items:clipMenuItems([clip.id],{player:true,afterDelete})}});};
 
  // ---- keyboard ----
  useEffect(()=>{
@@ -125,6 +128,7 @@ function Player({clip,mode,panel}){
    else if(key==='arrowright'){event.preventDefault();editing?nudge(event.shiftKey?5:1):step(1);}
    else if(key==='i'&&editing)markIn();else if(key==='o'&&editing)markOut();
    else if(key==='f'&&!editing)fullscreen();
+   else if(key==='delete'&&!editing){event.preventDefault();remove();}
    else if(key==='escape'&&!document.fullscreenElement){event.preventDefault();go('clips');}
   };
   addEventListener('keydown',keys);return()=>removeEventListener('keydown',keys);

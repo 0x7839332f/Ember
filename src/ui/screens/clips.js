@@ -50,7 +50,7 @@ export function clipMenuItems(ids,{player=false,afterDelete}={}){
   {icon:'Tag',label:t('menu.tag'),hint:'T',run:()=>setState({overlay:{type:'tag',ids}})},
   ...(one?[{icon:'Folder',label:t('menu.folder'),run:()=>showInFolder(ids[0])}]:[]),
   'sep',
-  {icon:'Trash2',label:t('menu.delete'),hint:'Del',run:async()=>{await deleteClips(ids);afterDelete?.();}}
+  {icon:'Trash2',label:t('menu.delete'),hint:'Del',run:async()=>{if(await deleteClips(ids))afterDelete?.();}}
  ];
 }
 function openMenu(id,x,y){
@@ -60,17 +60,21 @@ function openMenu(id,x,y){
 
 // ---- one clip ---------------------------------------------------------------
 const ClipCard=memo(function ClipCard({clip,selected,fresh,picking,order,focused}){
- const [hover,setHover]=useState(false),[progress,setProgress]=useState(0),[loaded,setLoaded]=useState(false),timer=useRef(),video=useRef();
+ const [hover,setHover]=useState(false),[progress,setProgress]=useState(0),[loaded,setLoaded]=useState(false),timer=useRef(),video=useRef(),aim=useRef({at:0,pending:false});
  useEffect(()=>()=>clearTimeout(timer.current),[]);
  const enter=()=>{clearTimeout(timer.current);timer.current=setTimeout(()=>{setHover(true);if(fresh)seen(clip.id);warmAudio(clip);},140);};
  const leave=()=>{clearTimeout(timer.current);setHover(false);setProgress(0);};
+ // The preview plays from where the pointer is over the picture; moving
+ // across it scrubs. One seek runs at a time and the last position wins.
+ const seekTo=()=>{const element=video.current,length=element?.duration;if(!element||!(length>0)||element.readyState<1)return;if(element.seeking){aim.current.pending=true;return;}aim.current.pending=false;element.currentTime=Math.min(length-0.1,aim.current.at*length);setProgress(element.currentTime);};
+ const point=event=>{const rect=event.currentTarget.getBoundingClientRect();aim.current.at=Math.max(0,Math.min(1,(event.clientX-rect.left)/(rect.width||1)));if(hover)seekTo();};
  const time=hover&&progress>0?duration(progress)+' / '+duration(clip.seconds):duration(clip.seconds);
  const classes=['card',hover&&'hover',selected&&'selected'].filter(Boolean).join(' ');
  return html`<div class=${classes} onMouseEnter=${enter} onMouseLeave=${leave} onContextMenu=${event=>{event.preventDefault();openMenu(clip.id,event.clientX,event.clientY);}}>
   <button type="button" class="thumb" data-clip=${clip.id} tabindex=${focused?0:-1} aria-label=${t('card.label',{name:clip.name,duration:duration(clip.seconds)})} aria-pressed=${picking?String(selected):undefined}
-   onClick=${event=>{if(event.shiftKey||event.ctrlKey||event.metaKey||picking)pick(clip.id,{shift:event.shiftKey,toggle:true},order);else openClip(clip.id);}} onFocus=${()=>setState({focusId:clip.id})}>
+   onClick=${event=>{if(event.shiftKey||event.ctrlKey||event.metaKey||picking)pick(clip.id,{shift:event.shiftKey,toggle:true},order);else openClip(clip.id);}} onFocus=${()=>setState({focusId:clip.id})} onPointerMove=${point} onPointerEnter=${point}>
    ${clip.thumbnail&&html`<img src=${clip.thumbnail} alt="" decoding="async" class=${loaded?'loaded':''} onLoad=${()=>setLoaded(true)} draggable="false"/>`}
-   ${hover&&clip.previewUrl&&html`<video ref=${video} src=${clip.previewUrl} muted autoplay loop playsinline onTimeUpdate=${event=>setProgress(event.currentTarget.currentTime)}></video>`}
+   ${hover&&clip.previewUrl&&html`<video ref=${video} src=${clip.previewUrl} muted autoplay loop playsinline onLoadedMetadata=${seekTo} onSeeked=${()=>{if(aim.current.pending)seekTo();}} onTimeUpdate=${event=>setProgress(event.currentTarget.currentTime)}></video>`}
    ${hover&&html`<span class="progress"><span style=${{width:Math.min(100,progress/(clip.seconds||1)*100)+'%'}}></span></span>`}
    <span class="badge num">${time}</span>
   </button>

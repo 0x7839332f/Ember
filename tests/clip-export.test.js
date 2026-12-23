@@ -95,3 +95,11 @@ test('open GOP dependencies at either boundary are rejected before promising a c
  const file=path.join(directory,'open-gop.mp4');await run('ffmpeg',['-v','error','-n','-f','lavfi','-i','testsrc2=size=160x90:rate=10:duration=6','-c:v','libx264','-preset','medium','-g','20','-keyint_min','20','-sc_threshold','0','-bf','3','-x264-params','open-gop=1',file]);
  await assert.rejects(planClipExport({clip:{...clip,file,tracks:0,audio:[]},start:0,end:1.6,mode:'fast'},deps),/bağımlılık|Hassas/);
 });
+test('a Discord share decodes on the GPU first and falls back to the CPU when that fails',async t=>{
+ try{await run('ffmpeg',['-v','error','-i',clip.file,'-frames:v','1','-an','-c:v','h264_nvenc','-f','null','NUL']);}catch(error){if(/nvenc|nvidia|cuda|driver|device|capable/i.test(error.stderr||'')){t.skip('NVIDIA encoder unavailable on this machine');return;}throw error;}
+ const calls=[],failing={run:async(name,args)=>{if(name==='ffmpeg'){calls.push(args.includes('-hwaccel')?'gpu':'cpu');if(args.includes('-hwaccel')){await fs.writeFile(args.at(-1),'partial');throw new Error('Device creation failed');}}return run(name,args);},probe};
+ const output=await exportClip({clip,start:1,end:3,mode:'share',targetMB:10,tracks:[0,1],name:'share-fallback',folder:directory},failing);
+ assert.deepEqual(calls,['gpu','cpu']);assert.equal(output.media.streams.filter(s=>s.codec_type==='audio').length,1);assert.equal(output.media.streams[0].codec_name,'h264');
+ const seen=[];await exportClip({clip,start:1,end:3,mode:'share',targetMB:10,tracks:[0],name:'share-gpu',folder:directory},{run:async(name,args)=>{if(name==='ffmpeg')seen.push(args.slice(0,5).join(' '));return run(name,args);},probe});
+ assert.deepEqual(seen,['-v error -n -hwaccel cuda']);
+});
