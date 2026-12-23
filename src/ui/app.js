@@ -1,5 +1,4 @@
-// Ember's new interface. Opened only with the development switch for now
-// (see src/main/window.js); the old interface stays the default.
+// Ember's main window (src/main/window.js loads it).
 import {html} from './lib/html.js';
 import {render} from './vendor/preact.module.js';
 import {useEffect} from './vendor/hooks.module.js';
@@ -7,7 +6,8 @@ import {Icon} from './lib/icons.js';
 import {t} from './lib/i18n.js';
 import {useStore,setState,getState} from './lib/store.js';
 import {start,windowAction,rename,addTag,stopRecording} from './lib/actions.js';
-import {Sidebar} from './components/sidebar.js';
+import {Sidebar,go} from './components/sidebar.js';
+import {onState} from './lib/bridge.js';
 import {Menu,TextDialog,ConfirmDialog,Toasts} from './components/overlays.js';
 import {HotkeyDialog,NotesDialog,LicensesDialog,GamesDialog} from './components/settings-dialogs.js';
 import {UpdateDialog} from './components/update-dialog.js';
@@ -74,4 +74,6 @@ function App(){
 }
 
 render(html`<${App}/>`,document.getElementById('app'));
+// "Open clips" and "Settings" from the tray window.
+onState(message=>{if(message.navigate==='clips'||message.navigate==='settings')go(message.navigate);});
 start();

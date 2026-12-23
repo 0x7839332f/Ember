@@ -1,18 +1,21 @@
 'use strict';
 // The gate every command from the window passes through. Only the main
-// window's own page may call; while quitting nothing runs, and while an
-// update or an audio device change is being prepared only the window buttons
-// and the update commands do. Commands that read or write clip files are
-// tracked, so quitting and updating wait for them.
+// window's own page may call, and the tray window's page only its few
+// commands (TRAY_COMMANDS in tray.js). While quitting nothing runs, and while
+// an update or an audio device change is being prepared only the window and
+// tray buttons and the update commands do. Commands that read or write clip
+// files are tracked, so quitting and updating wait for them.
 
-const ALWAYS_ALLOWED=new Set(['window','update-state','update-install']);
+const {TRAY_COMMANDS}=require('./tray');
+const ALWAYS_ALLOWED=new Set(['window','update-state','update-install','tray-init','tray-size','tray-hide','tray-action']);
 const TRACKED=new Set(['trim','toggle','delete','trash-restore','settings','audio','import','notification-sound-import','recover-replays','library','clip-metadata','trash-list','editor-audio','editor-timeline']);
+
+const fromPage=(win,e)=>!!win&&!win.isDestroyed()&&e.sender===win.webContents&&e.senderFrame===win.webContents.mainFrame;
 
 function functions(ctx){
  function handle(name,fn){
   ctx.ipcMain.handle('klip:'+name,async(e,...args)=>{
-   const win=ctx.win;
-   if(!win||win.isDestroyed()||e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame)throw new Error('İstek reddedildi');
+   if(!fromPage(ctx.win,e)&&!(TRAY_COMMANDS.has(name)&&fromPage(ctx.trayWindow,e)))throw new Error('İstek reddedildi');
    try{
     if(ctx.quitting)throw new Error('Uygulama kapanıyor.');
     if((ctx.updating||ctx.deviceChanging)&&!ALWAYS_ALLOWED.has(name))throw new Error('Güncelleme hazırlanıyor.');

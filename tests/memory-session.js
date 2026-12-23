@@ -16,9 +16,9 @@ const log=row=>fs.appendFileSync(config.log,JSON.stringify({at:Date.now(),...row
 app.setPath('appData',config.appData);app.setPath('videos',config.videos);
 app.setLoginItemSettings=()=>{};
 electron.globalShortcut.register=()=>true;electron.globalShortcut.unregister=()=>{};electron.globalShortcut.unregisterAll=()=>{};
-let trayMenu=null;
+let trayIcon=null;
 // No icon in the real tray: it goes as soon as it is made, and its menu is kept for the driver.
-const Tray=electron.Tray.prototype;Tray.setToolTip=function(){try{this.destroy();}catch{}};Tray.setContextMenu=function(menu){trayMenu=menu;};Tray.displayBalloon=function(){};Tray.setImage=function(){};
+const Tray=electron.Tray.prototype;Tray.setToolTip=function(){trayIcon=this;try{this.destroy();}catch{}};Tray.displayBalloon=function(){};Tray.setImage=function(){};
 // Off screen and without focus: the window is open as far as Ember knows, but never in the way.
 const realShowInactive=BrowserWindow.prototype.showInactive;
 BrowserWindow.prototype.show=function(){try{this.setBounds({x:-32000,y:-32000,width:1280,height:800});}catch{}return realShowInactive.call(this);};
@@ -29,7 +29,8 @@ Capture.prototype.start=async function(settings,bufferDir){this.config=settings;
 Capture.prototype.stop=async function(){this.running=false;};
 const {Updates}=require('./src/updates.js');Updates.prototype.check=async function(){return this.update({status:'current',latestVersion:this.currentVersion,offer:false});};
 const main=()=>BrowserWindow.getAllWindows().find(win=>!win.isDestroyed()&&/index\\.html/.test(win.webContents.getURL()));
-const open=()=>{const item=trayMenu&&trayMenu.items.find(entry=>/Aç|Open/.test(entry.label||''));if(item){item.click();log({event:'open'});}else log({event:'no-open-item'});};
+// A double-click on the tray icon opens Ember.
+const open=()=>{if(trayIcon){trayIcon.emit('double-click');log({event:'open'});}else log({event:'no-tray'});};
 const hide=()=>{const win=main();if(win){win.hide();log({event:'hide'});}};
 function sample(){
  const rows=app.getAppMetrics(),sum=key=>rows.reduce((total,row)=>total+(row.memory?.[key]||0),0),win=main();

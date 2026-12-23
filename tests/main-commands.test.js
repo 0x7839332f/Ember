@@ -5,7 +5,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {bootMain}=require('./helpers/main-harness');
 
-const COMMANDS=['audio','audio-defaults','capture-displays','capture-retry','clip-copy','clip-metadata','delete','editor-audio','editor-audio-preferences','editor-audio-waveform','editor-timeline','engine-recovery-retry','engine-recovery-state','explorer','export-plan','folder-info','folder-open','folder-pick','game-catalog-refresh','game-profile-remove','game-profile-save','game-profiles','import','init','library','licenses','microphones','notification-sound-import','overlay-preview','recover-replays','recovery-archive','recovery-state','save','save-elsewhere','settings','toggle','trash-list','trash-open','trash-restore','trim','ui-state','update-cancel','update-check','update-download','update-install','update-state','window'];
+const COMMANDS=['audio','audio-defaults','capture-displays','capture-retry','clip-copy','clip-metadata','delete','editor-audio','editor-audio-preferences','editor-audio-waveform','editor-timeline','engine-recovery-retry','engine-recovery-state','explorer','export-plan','folder-info','folder-open','folder-pick','game-catalog-refresh','game-profile-remove','game-profile-save','game-profiles','import','init','library','licenses','microphones','notification-sound-import','overlay-preview','recover-replays','recovery-archive','recovery-state','save','save-elsewhere','settings','toggle','trash-list','trash-open','trash-restore','tray-action','tray-hide','tray-init','tray-size','trim','ui-state','update-cancel','update-check','update-download','update-install','update-state','window'];
 
 test('the window can reach exactly the known commands, and nothing else can reach them',async t=>{
  const h=await bootMain(t);
@@ -56,8 +56,8 @@ test('the clip hotkey and the tray both save a clip and announce it',async t=>{
  const saved=()=>h.states().filter(state=>state.saved===true);
  h.shortcuts.get('F8')();await h.until(()=>saved().length===1,'hotkey clip');
  assert.equal(saved()[0].clips.length,1);
- h.menu('Klip Al').click();await h.until(()=>saved().length===2,'tray clip');
- assert.equal(saved()[1].clips.length,2);
+ await h.openTray();const fromTray=await h.trayCall('save');
+ assert.equal(fromTray.length,2,'the tray window takes a clip too');
 });
 
 test('settings are validated, saved to disk and returned to the window',async t=>{
@@ -78,7 +78,7 @@ test('recording settings are locked while the buffer runs but live preferences s
  await assert.rejects(h.call('settings',{resolution:'2560x1440'}),/tamponu durdur/);
  const result=await h.call('settings',{language:'en'});
  assert.equal(result.language,'en');assert.equal(h.capture.config.language,'en');assert.equal(h.capture.running,true);
- assert(h.menu('Restart'),'the tray follows the new language');
+ await h.openTray();assert.equal((await h.trayCall('tray-init')).settings.language,'en','the tray window follows the new language');
 });
 
 test('changing the hotkey moves the shortcut, and a taken key is refused',async t=>{
@@ -214,7 +214,7 @@ test('quitting stops the buffer first and refuses new commands meanwhile',async 
 
 test('restart from the tray carries a running buffer into the new process',async t=>{
  const h=await bootMain(t);await h.call('toggle');
- const exited=new Promise(resolve=>{h.onExit=resolve;});h.menu('Yeniden Başlat').click();await exited;
+ const exited=new Promise(resolve=>{h.onExit=resolve;});await h.openTray();await h.trayCall('tray-action','restart');await exited;
  assert.equal(h.relaunched.length,1);assert(h.relaunched[0].args.includes('--restart-buffer'));
 });
 

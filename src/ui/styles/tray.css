@@ -1,0 +1,13 @@
+/* The tray window (tray.html): one card, the record block over the rows. The
+   window is transparent and 16px larger on every side, for the shadow. */
+html,body{background:transparent}
+body{padding:16px}
+.tray{width:290px;background:var(--up);border-radius:var(--r-panel);overflow:hidden;box-shadow:0 6px 16px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.05);animation:tray-in .14s var(--ease);transform-origin:50% 100%}
+@keyframes tray-in{from{opacity:0;transform:translateY(6px) scale(.98)}to{opacity:1;transform:none}}
+.tray .rec{border-top:0;margin:0;padding:16px 16px 14px;background:var(--rail)}
+.tray-rows{padding:6px}
+.tray-error{margin:0;padding:10px 16px 0;font-size:12.5px;line-height:1.4;color:var(--danger);background:var(--rail)}
+.tray-confirm{padding:16px;background:var(--rail);display:flex;flex-direction:column;gap:12px}
+.tray-confirm h2{margin:0;font-size:14.5px;font-weight:700}
+.tray-confirm p{margin:-6px 0 0;font-size:13px;line-height:1.45;color:var(--mut)}
+.tray-confirm .pair{display:flex;gap:8px}.tray-confirm .pair .btn{flex:1}

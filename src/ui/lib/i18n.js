@@ -97,6 +97,7 @@ const STRINGS={
   'notice.engine':'Kayıt motoru durdu','notice.noPicture':'Bu oyunun görüntüsü alınamıyor','notice.noPictureBody':'Oyunun görüntü ayarından “kenarlıksız pencere”yi seç. Kayıt kendiliğinden düzelir.',
   'notice.gameSettings':'Oyuna özel ayarlar',
   'notice.diskLow':'Diskte {size} kaldı','notice.diskFits':'Yaklaşık {count} klip daha sığar.','notice.diskFull':'Yeni bir klip sığmayabilir.','notice.diskOld':'{days} günden eski {count} klip {size} tutuyor.','notice.reviewOld':'Eski klipleri gözden geçir',
+  'tray.label':'Ember tepsi menüsü','tray.clips':'Klipleri aç','tray.settings':'Ayarlar','tray.restart':'Yeniden başlat','tray.quit':'Ember’den çık',
   'time.now':'az önce'
  },
  en:{
@@ -196,6 +197,7 @@ const STRINGS={
   'notice.engine':'The recording engine stopped','notice.noPicture':'No picture from this game','notice.noPictureBody':'Choose “borderless window” in the game’s display settings. Recording picks up by itself.',
   'notice.gameSettings':'Per-game settings',
   'notice.diskLow':'{size} left on the disk','notice.diskFits':'About {count} more clips fit.','notice.diskFull':'A new clip may not fit.','notice.diskOld':'{count} clips older than {days} days take {size}.','notice.reviewOld':'Review old clips',
+  'tray.label':'Ember tray menu','tray.clips':'Open clips','tray.settings':'Settings','tray.restart':'Restart','tray.quit':'Quit Ember',
   'time.now':'just now'
  }
 };

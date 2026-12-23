@@ -73,7 +73,7 @@ Ember keeps its settings in `%APPDATA%\Ember` and your clips in `Videos\Ember` b
 | Step one frame in the viewer | **,** / **.** |
 | Keyboard shortcuts | **?** |
 
-Closing the window minimises Ember to the tray; use **Quit** from the tray icon to exit. Quitting this way is what keeps your buffer safe.
+Closing the window minimises Ember to the tray; right-click the tray icon and choose **Quit Ember** to exit. Quitting this way is what keeps your buffer safe.
 
 ## Building from source
 

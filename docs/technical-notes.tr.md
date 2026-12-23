@@ -17,7 +17,7 @@ Derleme: `./tools/build-installer.ps1`. Kurulum ve kaldırma programı `tools/in
 ## Kullanım
 
 
-- Yerel uygulama `dist/Ember-win32-x64/Ember.exe` ile açılır; yanındaki çalışma zamanı dosyaları birlikte tutulur. Pencereyi kapatmak sistem tepsisine indirir; tamamen kapatmak için tepsiden **Çıkış** seçilir.
+- Yerel uygulama `dist/Ember-win32-x64/Ember.exe` ile açılır; yanındaki çalışma zamanı dosyaları birlikte tutulur. Pencereyi kapatmak sistem tepsisine indirir; tamamen kapatmak için tepsi simgesine sağ tıklanıp **Ember’den çık** seçilir. Sağ tıkta açılan küçük pencere kayıt bloğunu, klipleri ve ayarları açmayı, yeniden başlatmayı gösterir; odağı kaybedince gizlenir, bir dakika kullanılmazsa kapanıp belleğini geri verir. Simgeye çift tıklamak Ember'ı açar.
 - **Başlat** tamponu açar; **F8** arka planda da son seçili süreyi kaydeder. Varsayılan süre 2 dakika, seçenekler 30 saniye–5 dakikadır. Klipler seçili kayıt klasöründe oyun adına göre ayrılır.
 - Görüntüye/adına tek tıklama izlemeyi açar. Çoklu seçim yalnızca kutucuklarla yapılır; Ctrl/Shift veya Ctrl+A ile toplu seçim yoktur. Sağ tık menüsünden izleme, düzenleme, Dosya Gezgini ve silme açılır. **Delete/Sil** Windows Geri Dönüşüm Kutusu’na taşır; **Escape** seçimi temizler.
 - İzleme ekranındaki **Tam Ekran** düğmesi, videoya çift tıklama veya **F** tam ekranı açar. **Escape** ya da aynı düğme önceki pencere boyutuna döndürür; sarma ve ses kontrolleri görünür kalır.

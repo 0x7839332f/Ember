@@ -43,8 +43,9 @@ export function Sidebar(){
  </aside>`;
 }
 
-// What the replay buffer is doing, and the two buttons that matter.
-export function RecordBlock(){
+// What the replay buffer is doing, and the two buttons that matter. The tray
+// window shows the same block, wider and with its own handlers.
+export function RecordBlock({width=208,onClip=takeClip,onToggle=()=>toggleRecording(),onRetry=retryPicture}={}){
  const {native,settings}=useStore(state=>({native:state.native,settings:state.settings}));
  const length=Number(settings.duration)||120,held=Math.min(length,Math.max(0,Number(native.buffered)||0)),hotkey=settings.hotkey||'F8';
  const health=native.recordingHealth?.state,recovering=!!native.engineRecovery?.pending,stalled=native.running&&(health==='stalled'||health==='suspended');
@@ -58,16 +59,16 @@ export function RecordBlock(){
  return html`<section class="rec" aria-label=${t('rec.heldLabel',{time:duration(held)})}>
   <div class="rec-head">
    <div class="rec-text"><div class="rec-title">${(stalled||recovering)&&html`<${Icon} name="TriangleAlert" size=${15} color="var(--warn)"/>`}<span>${title}</span></div>${sub&&html`<div class="rec-sub">${sub}</div>`}</div>
-   ${native.running&&html`<${Button} size="sm" icon="Square" iconSize=${13} label=${t('rec.stop')} disabled=${native.saving||recovering} onClick=${()=>toggleRecording()}/>`}
+   ${native.running&&html`<${Button} size="sm" icon="Square" iconSize=${13} label=${t('rec.stop')} disabled=${native.saving||recovering} onClick=${onToggle}/>`}
   </div>
   <div>
-   <${Ticks} lit=${lit} color=${color} label=${t('rec.heldLabel',{time:duration(held)})}/>
+   <${Ticks} width=${width} lit=${lit} color=${color} label=${t('rec.heldLabel',{time:duration(held)})}/>
    <div class="rec-scale num"><span>${t('rec.held',{time:duration(held)})}</span><span>${duration(length)}</span></div>
   </div>
   ${native.running&&stalled
-   ?html`<${Button} size="lg" wide onClick=${retryPicture}>${t('rec.retry')}<//>`
+   ?html`<${Button} size="lg" wide onClick=${onRetry}>${t('rec.retry')}<//>`
    :native.running
-   ?html`<${Button} kind="pri" size="lg" wide kbd=${hotkey} disabled=${native.saving||recovering} onClick=${takeClip}>${native.saving?t('rec.saving'):t('rec.clip')}<//>`
-   :html`<${Button} kind="pri" size="lg" wide icon="Play" disabled=${recovering} onClick=${()=>toggleRecording()}>${t('rec.start')}<//>`}
+   ?html`<${Button} kind="pri" size="lg" wide kbd=${hotkey} disabled=${native.saving||recovering} onClick=${onClip}>${native.saving?t('rec.saving'):t('rec.clip')}<//>`
+   :html`<${Button} kind="pri" size="lg" wide icon="Play" disabled=${recovering} onClick=${onToggle}>${t('rec.start')}<//>`}
  </section>`;
 }

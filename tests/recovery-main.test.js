@@ -1,12 +1,12 @@
 const test=require('node:test'),assert=require('node:assert/strict'),{use,commands,part}=require('./helpers/main-parts');
 function trayFixture({allowed=true,running=true}={}){
- let beforeQuit,menu;
+ let beforeQuit;
  const events=[];
  const h={
   restartRequested:false,quitting:false,quitReady:false,quitAttempt:null,updating:false,
   STARTUP_ARG:'--startup',RESTART_BUFFER_ARG:'--restart-buffer',
   process:{argv:['Ember.exe','--startup','--restart-buffer','--update-health=old','--update-version=0.8.6','--resume-buffer','--show-after-update']},
-  tray:{setContextMenu:value=>{menu=value;}},Menu:{buildFromTemplate:value=>value},
+  tray:{},Menu:{buildFromTemplate:value=>value},
   state:{language:'tr'},translate:require('../src/i18n').translate,showMainWindow(){},status(){},
   operations:new Set(),waitForOperations:async()=>events.push('wait'),
   recoveryExit:{request:async()=>({allowed,discardRecovery:false})},
@@ -15,8 +15,9 @@ function trayFixture({allowed=true,running=true}={}){
   app:{on:(event,handler)=>{if(event==='before-quit')beforeQuit=handler;},quit(){events.push('quit');beforeQuit({preventDefault(){}});},relaunch:({args})=>events.push({args:Array.from(args)})}
  };
  h.performanceJournal??={close:async()=>{}};h.engineRecovery??={state:()=>({pending:false,canRetry:false})};
- use(h,'tray','refreshTray');use(h,'lifecycle','requestRestart','beforeQuit');part('lifecycle').register(h);
- return{h,events,menu:()=>{h.refreshTray();return menu;}};
+ use(h,'tray','fallbackMenu');use(h,'lifecycle','requestRestart','beforeQuit');part('lifecycle').register(h);
+ // The Windows menu that stands in when the tray window cannot open.
+ return{h,events,menu:()=>h.fallbackMenu()};
 }
 test('tray restart waits for capture shutdown and carries only the active buffer into the new process',async()=>{
  for(const running of [true,false]){

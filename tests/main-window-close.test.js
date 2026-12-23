@@ -5,7 +5,8 @@ const {bootMain}=require('./helpers/main-harness');
 const {ClipSound}=require('../src/clip-sound');
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function closeSoon(t){const saved=process.env.EMBER_WINDOW_CLOSE_MS;process.env.EMBER_WINDOW_CLOSE_MS='60';t.after(()=>{if(saved===undefined)delete process.env.EMBER_WINDOW_CLOSE_MS;else process.env.EMBER_WINDOW_CLOSE_MS=saved;});}
-const menuItem=(h,label)=>h.tray.menu.find(item=>item.label===label);
+// A double-click on the tray icon opens Ember.
+async function openFromTray(h){const before=h.current||h.window;h.tray.emit('double-click');await h.until(()=>h.current&&h.current!==before&&h.current.isVisible(),'window from the tray');}
 
 test('the new interface closes a hidden window, opens it again from the tray and gives back where it was',async t=>{
  await closeSoon(t);
@@ -19,7 +20,7 @@ test('the new interface closes a hidden window, opens it again from the tray and
  // A save failure meanwhile is kept and shown on Windows.
  h.balloons.length=0;
  await assert.rejects(h.call('save'));
- await menuItem(h,'Ember’ı Aç').click();
+ await openFromTray(h);
  const second=h.current;assert.notEqual(second,first);assert.equal(second.isVisible(),true);assert.match(second.loaded,/ui[\\/]index\.html$/);
  const init=await h.call('init');
  assert.equal(init.uiState.screen,'settings');assert.equal(init.uiState.settingsTab,'audio');assert.equal(init.uiState.scroll,300);
@@ -40,7 +41,7 @@ test('a failed save while the window is closed is shown on Windows and waits for
  const save=h.shortcuts.get(h.settings().hotkey||'F8');assert(save,'the clip key is still bound');
  await save();await wait(100);
  assert(h.balloons.some(b=>/tampon|Tampon|başlat/i.test(b.content)),JSON.stringify(h.balloons));
- await menuItem(h,'Ember’ı Aç').click();
+ await openFromTray(h);
  const init=await h.call('init');assert.equal(init.missed.length,1);assert.equal(init.missed[0].saveFailed,true);
 });
 

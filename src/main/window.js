@@ -40,22 +40,31 @@ function functions(ctx){
  }
  // True while someone can see the window: shown and not minimised.
  function windowShowing(){const win=ctx.win;return !!win&&!win.isDestroyed()&&win.isVisible()&&!win.isMinimized();}
+ function nativeState(message,extra={}){
+  const capture=ctx.capture;
+  return{message,saving:ctx.saving,running:!!capture?.running,captureHealth:capture?.health,engineRecovery:ctx.engineRecovery.state(),recordingHealth:ctx.recordingHealth.read(capture),displaySelection:capture?.displaySelection,recovery:ctx.recovery.state(),buffered:capture?.running?Math.min(ctx.state.duration,Math.floor((Date.now()-capture.started)/1000)):0,...extra};
+ }
+ // The tray window, when open, gets the same news without the clip list.
+ function trayState(build){if(ctx.trayShowing?.()){const {clips,...rest}=typeof build==='function'?build():build;ctx.trayStatus(rest);}}
  function status(message,extra={}){
   const win=ctx.win;
   if(!win||win.isDestroyed()||win.webContents.isDestroyed()){
    // A failed save must not go unnoticed while the window is closed.
    if(extra.clipRequestCue&&ctx.state.sound!==false)ctx.clipSound?.play().catch(()=>{});
    if(extra.saveFailed&&message){ctx.missed=[...(ctx.missed||[]),{message,saveFailed:true}].slice(-5);try{ctx.tray?.displayBalloon({title:'Ember',content:message,iconType:'warning'});}catch{}}
+   trayState(()=>nativeState(message,extra));
    return;
   }
-  const capture=ctx.capture;
-  win.webContents.send('native-state',{message,saving:ctx.saving,running:!!capture?.running,captureHealth:capture?.health,engineRecovery:ctx.engineRecovery.state(),recordingHealth:ctx.recordingHealth.read(capture),displaySelection:capture?.displaySelection,recovery:ctx.recovery.state(),buffered:capture?.running?Math.min(ctx.state.duration,Math.floor((Date.now()-capture.started)/1000)):0,...extra});
+  const payload=nativeState(message,extra);
+  win.webContents.send('native-state',payload);
+  trayState(payload);
  }
- // Once a second: refresh the window while it can be seen and keep engine
+ // Once a second: refresh the windows that can be seen and keep engine
  // recovery moving. A hidden window gets no messages; it is brought up to date
  // the moment it is shown again.
  function tick(){
-  if(windowShowing())ctx.status('');else if(ctx.capture)ctx.recordingHealth.read(ctx.capture);
+  if(windowShowing())ctx.status('');
+  else if(ctx.trayShowing?.())trayState(nativeState(''));else if(ctx.capture)ctx.recordingHealth.read(ctx.capture);
   ctx.engineRecovery.tick();
  }
  async function confirmRecoveryDiscard(restarting=false){

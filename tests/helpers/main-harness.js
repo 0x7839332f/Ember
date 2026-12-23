@@ -112,7 +112,7 @@ function fakeElectron(h){
    const contents=new EventEmitter();contents.mainFrame={};contents.send=(channel,data)=>{h.sent.push({channel,data,at:Date.now()});};contents.isDestroyed=()=>this.destroyed;contents.setWindowOpenHandler=fn=>{this.openHandler=fn;};contents.executeJavaScript=async()=>true;this.webContents=contents;
   }
   async loadFile(file,options){this.loaded=file;this.loadOptions=options;if(/index\.html$/.test(file))h.current=this;if(this===h.window&&h.loadDelay)await new Promise(resolve=>setTimeout(resolve,h.loadDelay));}
-  setIgnoreMouseEvents(value){this.ignoresMouse=value;}setContentProtection(value){this.contentProtected=value;}setAlwaysOnTop(value,level){this.onTop=[value,level];}
+  setBounds(bounds){this.bounds=bounds;}setIgnoreMouseEvents(value){this.ignoresMouse=value;}setContentProtection(value){this.contentProtected=value;}setAlwaysOnTop(value,level){this.onTop=[value,level];}
   showInactive(){this.visible=true;this.shownInactive=true;}
   // Like Electron: when the last window goes and nobody listens for that, the app quits.
   destroy(){this.destroyed=true;this.visible=false;if(h.windows.every(win=>win.destroyed)){if(h.electron.app.listenerCount('window-all-closed'))h.electron.app.emit('window-all-closed');else h.electron.app.quit();}}
@@ -121,12 +121,12 @@ function fakeElectron(h){
   minimize(){this.minimized=true;this.emit('minimize');}restore(){this.minimized=false;this.emit('restore');}maximize(){this.maximized=true;}unmaximize(){this.maximized=false;}
   close(){let prevented=false;this.emit('close',{preventDefault(){prevented=true;}});if(!prevented){this.destroyed=true;this.visible=false;this.emit('closed');}}
  }
- class Tray extends EventEmitter{constructor(icon){super();this.icon=icon;h.tray=this;}setToolTip(text){this.tooltip=text;}setContextMenu(menu){this.menu=menu;}displayBalloon(options){h.balloons.push(options);}destroy(){}}
+ class Tray extends EventEmitter{constructor(icon){super();this.icon=icon;h.tray=this;}setToolTip(text){this.tooltip=text;}setContextMenu(menu){this.menu=menu;}popUpContextMenu(menu){h.popped=menu;}getBounds(){return h.trayBounds;}displayBalloon(options){h.balloons.push(options);}destroy(){}}
  return{
   app,BrowserWindow,Tray,
   ipcMain:{handle:(channel,fn)=>{h.handlers.set(channel,fn);}},
   dialog:{showOpenDialog:async(_win,options)=>{h.dialogs.push({open:options});return h.openAnswers.shift()||{canceled:true,filePaths:[]};},showMessageBox:async(_win,options)=>{h.dialogs.push({message:options});return h.messageAnswers.shift()||{response:0};}},
-  screen:{getCursorScreenPoint:()=>({x:10,y:10}),getDisplayNearestPoint:()=>({bounds:{x:0,y:0,width:1920,height:1080}})},
+  screen:{getCursorScreenPoint:()=>({x:10,y:10}),getDisplayNearestPoint:()=>({bounds:{x:0,y:0,width:1920,height:1080}}),getDisplayMatching:()=>({bounds:{x:0,y:0,width:1920,height:1080},workArea:{x:0,y:0,width:1920,height:1032}})},
   shell:{openPath:async file=>{h.openedPaths.push(file);return '';},showItemInFolder:file=>{h.shown.push(file);},trashItem:async file=>{h.trashed.push(file);await fsp.rm(file);},openExternal:async url=>{h.opened.push(url);}},
   globalShortcut:{register:(key,fn)=>{if(h.takenKeys.includes(key))return false;h.shortcuts.set(key,fn);return true;},unregister:key=>{h.shortcuts.delete(key);},unregisterAll:()=>{h.shortcuts.clear();}},
   Menu:{buildFromTemplate:template=>template},
@@ -144,7 +144,7 @@ function fakeElectron(h){
 async function bootMain(t,{settings={},autoBuffer=false,version='0.8.22',packaged=false,argv=[],env={},latest='0.8.22',fresh=false,loadDelay=0}={}){
  if(current&&!current.exited)throw new Error('previous main process is still running');
  const dir=await fsp.mkdtemp(path.join(os.tmpdir(),'ember-main-'));
- const h={dir,appData:path.join(dir,'appdata'),videos:path.join(dir,'videos'),version,packaged,handlers:new Map(),protocols:new Map(),shortcuts:new Map(),sent:[],dialogs:[],openAnswers:[],messageAnswers:[],shown:[],trashed:[],opened:[],balloons:[],loginItems:[],relaunched:[],spawned:[],trashRequests:[],trashRows:[],clipboard:[],windows:[],overlays:[],loadDelay,openedPaths:[],microphoneRequests:[],microphoneRows:[],takenKeys:[],captures:[],quitCalls:0,exited:false};
+ const h={dir,appData:path.join(dir,'appdata'),videos:path.join(dir,'videos'),version,packaged,handlers:new Map(),protocols:new Map(),shortcuts:new Map(),sent:[],dialogs:[],openAnswers:[],messageAnswers:[],shown:[],trashed:[],opened:[],balloons:[],loginItems:[],relaunched:[],spawned:[],trashRequests:[],trashRows:[],clipboard:[],windows:[],overlays:[],trayBounds:{x:1790,y:1036,width:24,height:40},loadDelay,openedPaths:[],microphoneRequests:[],microphoneRows:[],takenKeys:[],captures:[],quitCalls:0,exited:false};
  h.userData=path.join(h.appData,'Ember');h.folder=path.join(h.videos,'Ember');h.settingsFile=path.join(h.userData,'settings.json');
  h.updateTransport={json:async()=>({tag_name:'v'+latest,draft:false,prerelease:false,assets:[]}),bytes:async()=>Buffer.alloc(0),stream:async()=>{throw new Error('no download in tests');}};
  await fsp.mkdir(h.userData,{recursive:true});await fsp.mkdir(h.videos,{recursive:true});
@@ -160,7 +160,11 @@ async function bootMain(t,{settings={},autoBuffer=false,version='0.8.22',package
  h.states=()=>h.sent.filter(item=>item.channel==='native-state').map(item=>item.data);
  h.messages=()=>h.states().map(state=>state.message).filter(Boolean);
  h.clipFile=(relative,media)=>mediaFile(path.join(h.folder,relative),media);
- h.menu=label=>h.tray.menu.find(item=>item.label===label);
+ // The tray window: a right-click opens it; its page calls with its own sender.
+ h.trayWindow=()=>h.windows.find(win=>!win.destroyed&&/tray\.html$/.test(win.loaded||''));
+ h.openTray=async()=>{h.tray.emit('right-click');await h.until(()=>h.trayWindow(),'tray window');return h.trayWindow();};
+ h.trayRequest=(name,...args)=>{const win=h.trayWindow();if(!win)throw new Error('no tray window');return h.handlers.get('klip:'+name)({sender:win.webContents,senderFrame:win.webContents.mainFrame},...args);};
+ h.trayCall=async(name,...args)=>{const result=await h.trayRequest(name,...args);if(result.error)throw new Error(result.error);return result.data;};
  h.quit=async()=>{if(h.exited)return;const exited=new Promise(resolve=>{h.onExit=resolve;});h.electron.app.quit();let timer;await Promise.race([exited,new Promise(resolve=>{timer=setTimeout(resolve,5000);})]);clearTimeout(timer);};
  h.settle=()=>new Promise(resolve=>setTimeout(resolve,20));
  h.until=async(check,label='condition')=>{for(let i=0;i<200;i++){if(check())return;await new Promise(resolve=>setTimeout(resolve,10));}throw new Error('timed out waiting for '+label);};

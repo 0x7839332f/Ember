@@ -73,7 +73,7 @@ Ayarlar `%APPDATA%\Ember`, klipler varsayılan olarak `Videolar\Ember` altında 
 | İzleyicide bir kare ilerle | **,** / **.** |
 | Klavye kısayolları | **?** |
 
-Pencereyi kapatmak Ember'ı tepsiye indirir; tamamen çıkmak için tepsi simgesinden **Çıkış**'ı kullan. Tamponun güvenle kapanması için doğru yol budur.
+Pencereyi kapatmak Ember'ı tepsiye indirir; tamamen çıkmak için tepsi simgesine sağ tıklayıp **Ember’den çık**'ı seç. Tamponun güvenle kapanması için doğru yol budur.
 
 ## Kaynaktan derleme
 
