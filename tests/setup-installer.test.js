@@ -26,7 +26,8 @@ async function build(t){
  built={dir,app,output};
  return built;
 }
-async function sandbox(t){const dir=await fs.mkdtemp(path.join(os.tmpdir(),'ember-setup-sandbox-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));return dir;}
+// The long form of the folder: a runner's temp folder can come in its short 8.3 form.
+async function sandbox(t){const dir=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'ember-setup-sandbox-')));t.after(()=>fs.rm(dir,{recursive:true,force:true}));return dir;}
 function run(exe,args){const r=spawnSync(exe,args,{encoding:'utf8',windowsHide:true,timeout:120000});return r;}
 async function registry(box){return JSON.parse(await read(path.join(box,'registry.json')));}
 const UNINSTALL='Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Ember',RUN='Software\\Microsoft\\Windows\\CurrentVersion\\Run';

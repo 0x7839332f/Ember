@@ -81,10 +81,14 @@ class Machine {
  // Ember is never closed for the user: its buffer may hold the last minutes.
  public bool EmberRunning(string root){
   if(Sandbox==null&&FindWindow("Chrome_WidgetWin_1","Ember")!=IntPtr.Zero)return true;
-  string exe=Path.Combine(root,"Ember.exe");
-  foreach(Process p in Process.GetProcessesByName("Ember")){try{if(String.Equals(p.MainModule.FileName,exe,StringComparison.OrdinalIgnoreCase))return true;}catch{}finally{p.Dispose();}}
+  string exe=LongPath(Path.Combine(root,"Ember.exe"));
+  foreach(Process p in Process.GetProcessesByName("Ember")){try{if(String.Equals(LongPath(p.MainModule.FileName),exe,StringComparison.OrdinalIgnoreCase))return true;}catch{}finally{p.Dispose();}}
   return false;
  }
+ // A folder given in its short 8.3 form (C:\Users\RUNNER~1) names the same
+ // file as its long form; compare the long forms.
+ [DllImport("kernel32.dll",CharSet=CharSet.Unicode)] static extern uint GetLongPathName(string shortPath,StringBuilder longPath,uint size);
+ static string LongPath(string path){var buffer=new StringBuilder(1024);uint n=GetLongPathName(path,buffer,(uint)buffer.Capacity);return n>0&&n<buffer.Capacity?buffer.ToString():path;}
 }
 
 class EmberRunningException:Exception {public EmberRunningException():base("Ember is running."){}}

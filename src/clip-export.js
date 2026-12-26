@@ -87,7 +87,10 @@ function isWithin(root,directory){const relative=path.relative(root,directory);r
 async function outputDirectory(folder,game){
  if(typeof folder!=='string'||!path.isAbsolute(folder))throw new Error('Geçersiz çıktı klasörü.');
  await fs.mkdir(folder,{recursive:true});const root=await fs.realpath(folder),directory=path.join(root,safeName(game));
- await fs.mkdir(directory,{recursive:true});const actual=await fs.realpath(directory);if(!isWithin(root,actual))throw new Error('Çıktı klasörü kitaplığın dışında.');return actual;
+ await fs.mkdir(directory,{recursive:true});const actual=await fs.realpath(directory);if(!isWithin(root,actual))throw new Error('Çıktı klasörü kitaplığın dışında.');
+ // Checked through the real path, named the way the library names it (the
+ // folder setting may use a short 8.3 form or a link), so the new clip is found.
+ return path.join(path.resolve(folder),safeName(game));
 }
 function defaultEncoder(video){return['-c:v',video.codec_name==='hevc'?'hevc_nvenc':video.codec_name==='av1'?'av1_nvenc':'h264_nvenc','-preset','p5','-rc','constqp','-qp','12'];}
 function verifyShare(media,prepared,audioCount,size){
